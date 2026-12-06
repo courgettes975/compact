@@ -2,7 +2,7 @@ export type Lang = "fr" | "en";
 
 const dict = {
   fr: {
-    appName: "RLE Archive", home: "Accueil", recent: "Archives récentes", tasks: "Tâches", history: "Historique",
+    appName: "Compact", home: "Accueil", recent: "Archives récentes", tasks: "Tâches", history: "Historique",
     open: "Ouvrir", create: "Nouvelle archive", extract: "Extraire", repair: "Réparer",
     welcome: "Glissez une archive ici pour commencer.", dropHere: "Déposez pour ajouter",
     noRecent: "Aucune archive récente.", noHistory: "Aucune opération pour l'instant.", noTask: "Aucune tâche en cours.",
@@ -35,7 +35,7 @@ const dict = {
     pwMemory: "Le mot de passe reste en mémoire le temps de la session et n'est jamais enregistré.",
   },
   en: {
-    appName: "RLE Archive", home: "Home", recent: "Recent archives", tasks: "Tasks", history: "History",
+    appName: "Compact", home: "Home", recent: "Recent archives", tasks: "Tasks", history: "History",
     open: "Open", create: "New archive", extract: "Extract", repair: "Repair",
     welcome: "Drop an archive here to get started.", dropHere: "Drop to add",
     noRecent: "No recent archives.", noHistory: "No operations yet.", noTask: "No running task.",

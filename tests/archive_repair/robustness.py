@@ -15,8 +15,8 @@ SECRET = "S3cr3t-Pw!-9f2a"
 
 
 def _rle():
-    from engine_checks import RLE
-    return RLE
+    from engine_checks import Compact
+    return Compact
 
 
 def run(args, env_extra=None, timeout=300):
@@ -43,19 +43,19 @@ def sec008(w: Path):
     src = tree(w / "s8in", 1, 50_000)
     (src / "note.txt").write_text("contenu confidentiel SEC008")
     leaks = []
-    env = {"RLE_PW": SECRET}
+    env = {"COMPACT_PW": SECRET}
     for fmt in ("zip", "7z"):
         arc = w / f"s8.{fmt}"
         steps = [
-            ["create", "--format", fmt, arc, src, "--password-env", "RLE_PW"],
-            ["list", arc, "--password-env", "RLE_PW"],
-            ["test", arc, "--password-env", "RLE_PW", "--json"],
-            ["extract", arc, w / f"s8out-{fmt}", "--password-env", "RLE_PW"],
-            ["diagnose", arc, "--password-env", "RLE_PW", "--json"],
-            ["extract", arc, w / f"s8bad-{fmt}", "--password-env", "RLE_BAD"],
+            ["create", "--format", fmt, arc, src, "--password-env", "COMPACT_PW"],
+            ["list", arc, "--password-env", "COMPACT_PW"],
+            ["test", arc, "--password-env", "COMPACT_PW", "--json"],
+            ["extract", arc, w / f"s8out-{fmt}", "--password-env", "COMPACT_PW"],
+            ["diagnose", arc, "--password-env", "COMPACT_PW", "--json"],
+            ["extract", arc, w / f"s8bad-{fmt}", "--password-env", "COMPACT_BAD"],
         ]
         for a in steps:
-            e = env | {"RLE_BAD": "mauvais-mdp-xyz"}
+            e = env | {"COMPACT_BAD": "mauvais-mdp-xyz"}
             rc, o, er = run(a, e)
             if SECRET in o or SECRET in er:
                 leaks.append(f"{fmt} {a[0]} : secret dans la sortie")
@@ -180,8 +180,8 @@ def sec014(w: Path):
 
 def sec010(w: Path):
     """Disque plein : exécuté dans Docker (tmpfs de 3 Mio) car non reproductible portablement ici."""
-    if os.environ.get("RLE_MATRIX_DOCKER") != "1":
-        return "NOT RUN", "exécuté par tests/debian/disk-full.sh (Docker, tmpfs) ; activer RLE_MATRIX_DOCKER=1 pour l'appeler depuis la matrice"
+    if os.environ.get("COMPACT_MATRIX_DOCKER") != "1":
+        return "NOT RUN", "exécuté par tests/debian/disk-full.sh (Docker, tmpfs) ; activer COMPACT_MATRIX_DOCKER=1 pour l'appeler depuis la matrice"
     if not shutil.which("docker"):
         return "NOT RUN", "docker absent"
     root = Path(__file__).resolve().parents[2]

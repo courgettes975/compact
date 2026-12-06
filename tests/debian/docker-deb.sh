@@ -12,7 +12,7 @@ OUT="$ROOT/dist/debian"; mkdir -p "$OUT"
   curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal >/dev/null 2>&1 ; . /root/.cargo/env
   curl -sSfL https://nodejs.org/dist/v22.12.0/node-v22.12.0-linux-x64.tar.xz | tar -xJ -C /opt && export PATH=/opt/node-v22.12.0-linux-x64/bin:$PATH
   mkdir /work && cd /work && cp -r /src/backend /src/frontend . && rm -rf frontend/node_modules frontend/dist frontend/src-tauri/target backend/target
-  (cd backend && cargo build --release -p rle-cli 2>&1 | tail -1)
+  (cd backend && cargo build --release -p compact-cli 2>&1 | tail -1)
   cd frontend && npm ci --silent 2>&1 | tail -2 && npx tauri build 2>&1 | tail -6
   cp src-tauri/target/release/bundle/deb/*.deb /out/
   ls -l /out
@@ -22,11 +22,11 @@ docker run --rm -v "$OUT:/pkg:ro" debian:12-slim sh -c '
   set -e
   apt-get update -qq >/dev/null
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /pkg/*.deb xvfb >/dev/null 2>&1
-  dpkg -s rle-archive | grep -E "^(Package|Version|Depends)"
-  rle --version
+  dpkg -s compact | grep -E "^(Package|Version|Depends)"
+  compact-cli --version
   mkdir -p /t/in && echo bonjour > "/t/in/$(printf "caf\303\251").txt"
-  rle create --format zip /t/a.zip /t/in >/dev/null && rle test /t/a.zip && rle extract /t/a.zip /t/out >/dev/null && cat /t/out/in/caf*.txt; ls /t/out/in | od -c | head -2
-  (xvfb-run -a rle-archive-app /t/a.zip >/tmp/gui.log 2>&1 & echo $! > /tmp/pid); sleep 8
-  if pgrep -f rle-archive-app >/dev/null; then echo "GUI: processus vivant apres 8 s"; else echo "GUI: MORT"; cat /tmp/gui.log | tail -5; exit 1; fi
-  DEBIAN_FRONTEND=noninteractive apt-get remove -y -qq rle-archive >/dev/null 2>&1; [ -e /usr/bin/rle ] && echo "RESTE rle" || echo "desinstallation: rle retire"; [ -e /usr/bin/rle-archive-app ] && echo "RESTE gui" || echo "gui retiree"
+  compact-cli create --format zip /t/a.zip /t/in >/dev/null && compact-cli test /t/a.zip && compact-cli extract /t/a.zip /t/out >/dev/null && cat /t/out/in/caf*.txt; ls /t/out/in | od -c | head -2
+  (xvfb-run -a compact-app /t/a.zip >/tmp/gui.log 2>&1 & echo $! > /tmp/pid); sleep 8
+  if pgrep -f compact-app >/dev/null; then echo "GUI: processus vivant apres 8 s"; else echo "GUI: MORT"; cat /tmp/gui.log | tail -5; exit 1; fi
+  DEBIAN_FRONTEND=noninteractive apt-get remove -y -qq compact >/dev/null 2>&1; [ -e /usr/bin/compact-cli ] && echo "RESTE compact-cli" || echo "desinstallation: compact-cli retire"; [ -e /usr/bin/compact-app ] && echo "RESTE gui" || echo "gui retiree"
 '

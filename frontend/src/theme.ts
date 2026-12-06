@@ -9,7 +9,7 @@ export function applyTheme(pref: ThemePref, systemDark: boolean, root: HTMLEleme
   root.dataset.theme = resolveTheme(pref, systemDark);
 }
 
-const KEY = "rle.theme";
+const KEY = "compact-cli.theme";
 
 export function loadTheme(store: Pick<Storage, "getItem"> = localStorage): ThemePref {
   const v = store.getItem(KEY);

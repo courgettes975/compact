@@ -64,7 +64,7 @@ describe("App", () => {
     expect(document.documentElement.dataset.theme).toBe("light");
     await u.selectOptions(screen.getByLabelText("Thème"), "dark");
     expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(localStorage.getItem("rle.theme")).toBe("dark");
+    expect(localStorage.getItem("compact-cli.theme")).toBe("dark");
   });
 
   it("ouvre une archive : liste, tailles lisibles, filtre", async () => {
@@ -356,14 +356,14 @@ describe("App", () => {
   });
 
   it("favoris : ajout depuis les récents, mémorisé, retrait possible", async () => {
-    localStorage.setItem("rle.recent", JSON.stringify(["C:\\data\\projet.zip"]));
+    localStorage.setItem("compact-cli.recent", JSON.stringify(["C:\\data\\projet.zip"]));
     const u = userEvent.setup();
     render(<App />);
     await u.click(screen.getByRole("button", { name: "Favori projet.zip" }));
-    expect(JSON.parse(localStorage.getItem("rle.favorites")!)).toEqual(["C:\\data\\projet.zip"]);
+    expect(JSON.parse(localStorage.getItem("compact-cli.favorites")!)).toEqual(["C:\\data\\projet.zip"]);
     expect(within(screen.getByLabelText("Favoris")).getByText("projet.zip")).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Retirer des favoris projet.zip" }));
-    expect(JSON.parse(localStorage.getItem("rle.favorites")!)).toEqual([]);
+    expect(JSON.parse(localStorage.getItem("compact-cli.favorites")!)).toEqual([]);
   });
 
   it("aperçu : texte affiché, tronqué signalé, binaire en hexadécimal", async () => {

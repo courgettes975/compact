@@ -17,7 +17,7 @@ describe("thème", () => {
     expect(loadTheme()).toBe("auto");
     saveTheme("dark");
     expect(loadTheme()).toBe("dark");
-    localStorage.setItem("rle.theme", "violet");
+    localStorage.setItem("compact-cli.theme", "violet");
     expect(loadTheme()).toBe("auto");
   });
 });

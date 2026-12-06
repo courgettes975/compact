@@ -1,6 +1,6 @@
 //! Phase 11 : annulation, interruption, fichiers partiels/temporaires, concurrence (SEC-009/010/012/013/014).
-use rle_core::cancel::{scope, CancelToken};
-use rle_core::{ops, Error, Limits};
+use compact_core::cancel::{scope, CancelToken};
+use compact_core::{ops, Error, Limits};
 use std::fs;
 use std::path::{Path, PathBuf};
 

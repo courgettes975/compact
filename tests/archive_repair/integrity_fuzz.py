@@ -1,5 +1,5 @@
 """Phase 11 : faux positifs d'intégrité. Pour chaque archive corrompue (octet retourné, bloc mis à zéro, troncature),
-si `rle test` répond « OK » alors l'extraction DOIT redonner exactement les fichiers d'origine.
+si `compact-cli test` répond « OK » alors l'extraction DOIT redonner exactement les fichiers d'origine.
 FAUX POSITIF = test OK mais contenu extrait différent/absent. Graine fixe : reproductible.
 Usage : python integrity_fuzz.py [N par format]  -> écrit Reports/integrity_fuzz.json"""
 import hashlib
@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from engine_checks import rle  # noqa: E402
+from engine_checks import compact-cli  # noqa: E402
 
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 120
 PW = "pw-fuzz-1"
@@ -37,7 +37,7 @@ def main():
         arc = w / f"a.{fmt}"
         if arc.exists():
             arc.unlink()
-        rc, _, e = rle(["create", "--format", fmt, arc, src], pw=pw)
+        rc, _, e = compact-cli(["create", "--format", fmt, arc, src], pw=pw)
         assert rc == 0, e
         data = arc.read_bytes()
         stats = dict(fmt=fmt + ("+pw" if pw else ""), size=len(data), n=0, detected=0, ok_identical=0, false_positive=0, fp_examples=[])
@@ -55,20 +55,20 @@ def main():
             m = w / f"m.{fmt}"
             m.write_bytes(bytes(b))
             stats["n"] += 1
-            rc, _, _ = rle(["test", m], pw=pw)
+            rc, _, _ = compact-cli(["test", m], pw=pw)
             if rc != 0:
                 stats["detected"] += 1
                 continue
             # `test` dit OK : l'extraction doit redonner exactement l'origine
             dest = w / "x"
             shutil.rmtree(dest, ignore_errors=True)
-            rc2, _, _ = rle(["extract", m, dest], pw=pw)
+            rc2, _, _ = compact-cli(["extract", m, dest], pw=pw)
             got = digest(dest / "src") if (dest / "src").exists() else digest(dest)
             if rc2 == 0 and got == ref:
                 stats["ok_identical"] += 1
             elif fmt == "tar":
                 # TAR brut : aucune somme de contrôle des données dans le format (seuls les en-têtes en ont une) ;
-                # `rle test` l'avertit explicitement. Limite du FORMAT, comptée à part, pas un défaut du moteur.
+                # `compact-cli test` l'avertit explicitement. Limite du FORMAT, comptée à part, pas un défaut du moteur.
                 stats["format_limit_no_checksum"] = stats.get("format_limit_no_checksum", 0) + 1
             else:
                 stats["false_positive"] += 1

@@ -26,16 +26,16 @@ jobs:
         run: cargo test
         working-directory: backend
       - name: Backend - CLI release
-        run: cargo build --release -p rle-cli
+        run: cargo build --release -p compact-cli
         working-directory: backend
       - name: CLI - fumee
         run: |
           set -e
           mkdir -p "$RUNNER_TEMP/smoke/in" && echo bonjour > "$RUNNER_TEMP/smoke/in/a.txt"
-          ./backend/target/release/rle --version
-          ./backend/target/release/rle create --format zip "$RUNNER_TEMP/smoke/a.zip" "$RUNNER_TEMP/smoke/in"
-          ./backend/target/release/rle test "$RUNNER_TEMP/smoke/a.zip"
-          ./backend/target/release/rle extract "$RUNNER_TEMP/smoke/a.zip" "$RUNNER_TEMP/smoke/out"
+          ./backend/target/release/compact-cli --version
+          ./backend/target/release/compact-cli create --format zip "$RUNNER_TEMP/smoke/a.zip" "$RUNNER_TEMP/smoke/in"
+          ./backend/target/release/compact-cli test "$RUNNER_TEMP/smoke/a.zip"
+          ./backend/target/release/compact-cli extract "$RUNNER_TEMP/smoke/a.zip" "$RUNNER_TEMP/smoke/out"
 
       - name: Frontend - tests
         run: npm ci && npm test
@@ -50,7 +50,7 @@ jobs:
           find . -name '*.dmg' -exec shasum -a 256 {} \; | tee "$RUNNER_TEMP/SHA256SUMS-${{ matrix.name }}.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: rle-archive-macos-${{ matrix.name }}
+          name: compact-macos-${{ matrix.name }}
           path: |
             frontend/src-tauri/target/release/bundle/dmg/*.dmg
             ${{ runner.temp }}/SHA256SUMS-${{ matrix.name }}.txt

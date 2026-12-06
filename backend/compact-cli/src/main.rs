@@ -1,12 +1,12 @@
 use clap::{Parser, Subcommand};
-use rle_core::{detect, ops, Error, Limits, Secret};
+use compact_core::{detect, ops, Error, Limits, Secret};
 use serde_json::Value;
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 #[derive(Parser)]
-#[command(name = "rle", version, about = "RLE Archive — CLI (ZIP, 7z, TAR, GZIP, XZ ; volumes .001)")]
+#[command(name = "compact-cli", version, about = "Compact — CLI (ZIP, 7z, TAR, GZIP, XZ ; volumes .001)")]
 struct Cli {
     /// Sortie JSON (machine).
     #[arg(long, global = true)]
@@ -50,7 +50,7 @@ enum Cmd {
         out: PathBuf,
         #[arg(required = true)]
         inputs: Vec<PathBuf>,
-        #[arg(long, default_value = "zip", value_parser = ["zip", "7z", "tar", "tar.gz", "tar.xz"])]
+        #[arg(long, default_value = "zip", value_parser = ["zip", "7z", "tar", "tar.gz", "tar.xz", "iso"])]
         format: String,
         /// Profil intégré (max, fast, longterm, universal, secure, quickbackup) ou personnalisé.
         #[arg(long)]
@@ -146,11 +146,11 @@ fn pairs(v: &Value) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
-fn all_profiles(file: Option<&std::path::Path>) -> Result<Vec<rle_core::profile::Profile>, Box<dyn std::error::Error>> {
-    let mut all = rle_core::profile::builtin();
+fn all_profiles(file: Option<&std::path::Path>) -> Result<Vec<compact_core::profile::Profile>, Box<dyn std::error::Error>> {
+    let mut all = compact_core::profile::builtin();
     if let Some(f) = file {
         let t = std::fs::read_to_string(f).map_err(|e| format!("lecture du fichier de profils : {e}"))?;
-        for p in rle_core::profile::load_custom(&t)? {
+        for p in compact_core::profile::load_custom(&t)? {
             all.retain(|q| q.name != p.name); // un profil personnalisé remplace l'intégré du même nom
             all.push(p);
         }
@@ -371,10 +371,10 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let pause = cli.pause;
     // Ctrl-C / Ctrl-Break : annulation coopérative (les moteurs suppriment leurs sorties partielles).
-    let token = rle_core::cancel::CancelToken::new();
+    let token = compact_core::cancel::CancelToken::new();
     let t2 = token.clone();
     let _ = ctrlc::set_handler(move || t2.cancel());
-    let code = match rle_core::cancel::scope(&token, || run(cli)) {
+    let code = match compact_core::cancel::scope(&token, || run(cli)) {
         Ok(c) => ExitCode::from(c),
         Err(e) => {
             let cancelled = matches!(e.downcast_ref::<Error>(), Some(Error::Cancelled));

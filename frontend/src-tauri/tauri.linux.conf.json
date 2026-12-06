@@ -6,7 +6,7 @@
     "linux": {
       "deb": {
         "files": {
-          "/usr/bin/rle": "../../backend/target/release/rle"
+          "/usr/bin/compact-cli": "../../backend/target/release/compact-cli"
         },
         "section": "utils"
       }
@@ -21,13 +21,13 @@
           "xz",
           "tgz"
         ],
-        "name": "Archive RLE",
+        "name": "Archive Compact",
         "description": "Archive (zip, 7z, tar...)",
         "role": "Viewer"
       }
     ],
     "category": "Utility",
     "shortDescription": "Archiveur : compresser, extraire, diagnostiquer, reparer",
-    "longDescription": "RLE Archive : GUI + CLI (rle) pour zip, 7z, tar, tar.gz, tar.xz. Refuse les chemins dangereux, n'ecrase jamais, ne modifie jamais l'original."
+    "longDescription": "Compact : GUI + CLI (compact-cli) pour zip, 7z, tar, tar.gz, tar.xz. Refuse les chemins dangereux, n'ecrase jamais, ne modifie jamais l'original."
   }
 }

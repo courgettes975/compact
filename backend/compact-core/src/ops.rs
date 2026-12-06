@@ -7,7 +7,7 @@ use crate::secret::non_empty;
 use crate::tar_engine::{self, Codec};
 use crate::zip_repair::Status;
 use crate::profile::Profile;
-use crate::{detect, sevenz, volumes, zip_engine, zip_repair, Error, Format, Limits, Result, Secret};
+use crate::{detect, iso_engine, sevenz, volumes, zip_engine, zip_repair, Error, Format, Limits, Result, Secret};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -159,6 +159,7 @@ pub fn create_with(out: &Path, inputs: &[PathBuf], fmt: &str, o: &CreateOpts, pw
         "tar" => tar_engine::create(out, inputs, Codec::Plain)?,
         "tar.gz" => tar_engine::create_opts(out, inputs, Codec::Gzip, o.level)?,
         "tar.xz" => tar_engine::create_opts(out, inputs, Codec::Xz, o.level)?,
+        "iso" => iso_engine::create(out, inputs)?,
         other => return Err(Error::Archive(format!("format de création inconnu : {other}"))),
     };
     Ok(json!({"files": n, "out": out, "encrypted": non_empty(pw).is_some(), "format": fmt, "level": o.level}))

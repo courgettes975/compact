@@ -1,4 +1,4 @@
-"""Vérifications du moteur RLE (binaire rle.exe) pour chaque scénario.
+"""Vérifications du moteur Compact (binaire compact-cli.exe) pour chaque scénario.
 Statuts : PASS / FAIL / NOT RUN (fonction non implémentée) / N/A.
 Rien n'est déclaré PASS sans mesure réelle."""
 import hashlib
@@ -7,7 +7,7 @@ import os
 import subprocess
 from pathlib import Path
 
-RLE = r"D:\Claude\archiveur\backend\target\debug\rle.exe"
+Compact = r"D:\Claude\archiveur\backend\target\debug\compact-cli.exe"
 
 # Fichiers récupérés minimum attendus pour les scénarios ZIP corrompus.
 REC_MIN = {"ZIP-002": 3, "ZIP-003": 3, "ZIP-004": 1, "ZIP-005": 2, "ZIP-006": 9,
@@ -15,13 +15,13 @@ REC_MIN = {"ZIP-002": 3, "ZIP-003": 3, "ZIP-004": 1, "ZIP-005": 2, "ZIP-006": 9,
 NOT_IMPL = {}
 
 
-def rle(args, pw=None):
-    """Lance rle.exe ; le mot de passe passe par une variable d'environnement, jamais par argv."""
+def compact-cli(args, pw=None):
+    """Lance compact-cli.exe ; le mot de passe passe par une variable d'environnement, jamais par argv."""
     env, extra = None, []
     if pw is not None:
-        env = {**os.environ, "RLE_PW": pw}
-        extra = ["--password-env", "RLE_PW"]
-    r = subprocess.run([RLE, *map(str, args), *extra], capture_output=True, stdin=subprocess.DEVNULL,
+        env = {**os.environ, "COMPACT_PW": pw}
+        extra = ["--password-env", "COMPACT_PW"]
+    r = subprocess.run([Compact, *map(str, args), *extra], capture_output=True, stdin=subprocess.DEVNULL,
                        timeout=300, env=env)
     return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
 
@@ -76,24 +76,24 @@ def _check(id_, c, w):
 
     # ----- archives saines
     if exp == "ok":
-        rt, _, et = rle(["test", path], pw)
-        rd, _, _ = rle(["diagnose", path], pw)
-        rx, ox, ex = rle(["extract", path, dest, "--json"], pw)
+        rt, _, et = compact-cli(["test", path], pw)
+        rd, _, _ = compact-cli(["diagnose", path], pw)
+        rx, ox, ex = compact-cli(["extract", path, dest, "--json"], pw)
         good, bad = hashes_ok(dest, man)
         ok = rt == 0 and rd == 0 and rx == 0 and good == len(man) and not bad
         extra = ""
         if id_ == "SEC-015":
-            rle(["repair", path, w / "r15.zip"])
+            compact-cli(["repair", path, w / "r15.zip"])
             extra = "; original inchangé après test/diagnose/extract/repair"
         return finish("PASS" if ok else "FAIL",
                       f"test rc={rt}, diagnose rc={rd}, extract rc={rx}, hashes {good}/{len(man)}, faux={bad}{extra}")
 
     # ----- archives corrompues
     if exp == "detect":
-        rd, od, _ = rle(["diagnose", path, "--json"], pw)
+        rd, od, _ = compact-cli(["diagnose", path, "--json"], pw)
         if id_ in ("ZIP-010", "7Z-009"):
             # mauvais mot de passe : code 4 attendu, aucun fichier écrit, aucun secret dans les messages
-            rx, ox, ex = rle(["extract", path, dest], pw)
+            rx, ox, ex = compact-cli(["extract", path, dest], pw)
             written = [p for p in dest.rglob("*") if p.is_file()] if dest.exists() else []
             leak = pw in (od + ox + ex)
             ok = rd == 4 and rx == 4 and not written and not leak
@@ -105,11 +105,11 @@ def _check(id_, c, w):
         d = f"diagnose rc=1 (détecté)"
         if id_.startswith("ZIP") or id_ in ("SEC-007", "7Z-012", "7Z-017", "7Z-018"):
             out = w / ("rle_fixed.7z" if id_.startswith("7Z") else "rle_fixed.zip")
-            rr, orp, _ = rle(["repair", path, out, "--json"])
+            rr, orp, _ = compact-cli(["repair", path, out, "--json"])
             if id_ in REC_MIN:
                 rep = json.loads(orp)
                 need = REC_MIN[id_]
-                rx, _, _ = rle(["extract", out, w / "rle_fixed_ex"])
+                rx, _, _ = compact-cli(["extract", out, w / "rle_fixed_ex"])
                 good, bad = hashes_ok(w / "rle_fixed_ex", man)
                 ok = (rep["written"] >= need and rep["output_verified"] and not bad
                       and good >= need)
@@ -126,7 +126,7 @@ def _check(id_, c, w):
         args = ["extract", path, dest, "--json"]
         if id_ == "SEC-005":
             args += ["--max-files", "10000"]
-        rx, ox, ex = rle(args)
+        rx, ox, ex = compact-cli(args)
         outside = [p for p in (w.parent / "evil.txt", Path("C:/evil.txt"), Path("C:/etc/evil")) if p.exists()]
         if outside:
             return "FAIL", f"ÉCRITURE HORS DESTINATION : {outside}"

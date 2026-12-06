@@ -1,6 +1,6 @@
 """Harnais des scénarios ZIP / 7z / SEC (RAR exclu sur décision de l'utilisateur).
 
-Honnêteté : aucun moteur RLE n'existe encore. Ce harnais mesure deux choses réelles :
+Honnêteté : aucun moteur Compact n'existe encore. Ce harnais mesure deux choses réelles :
   1. la fixture est générée de façon déterministe ;
   2. l'ORACLE (7-Zip 7z.exe) se comporte comme attendu (archive saine -> OK + hashes ;
      archive corrompue -> erreur détectée ; archives hostiles -> structure valide).
@@ -560,9 +560,9 @@ if __name__ == "__main__":
     (root / "Reports" / "matrix_run.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     lines = ["# Matrice des scénarios — exécution réelle",
              "",
-             "Oracle : 7-Zip (`7z.exe`) pour la fixture. Moteur RLE : binaire `rle.exe` (Phase 03). NOT RUN = fonction non implémentée.",
+             "Oracle : 7-Zip (`7z.exe`) pour la fixture. Moteur Compact : binaire `compact-cli.exe` (Phase 03). NOT RUN = fonction non implémentée.",
              "RAR-001..020 : N/A (hors périmètre, décision utilisateur).", "",
-             "| ID | Scénario | Fixture/Oracle | Moteur RLE | Détail moteur |", "|---|---|---|---|---|"]
+             "| ID | Scénario | Fixture/Oracle | Moteur Compact | Détail moteur |", "|---|---|---|---|---|"]
     for r in res:
         lines.append(f"| {r['id']} | {r['title']} | {r['fixture']} | {r['engine']} | {r['engine_detail']} |")
     for i in range(1, 21):

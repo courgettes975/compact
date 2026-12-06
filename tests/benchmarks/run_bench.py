@@ -1,4 +1,4 @@
-"""Phase 11 : benchmarks réels (binaire release `rle bench`) + 7-Zip sur les MÊMES données, même machine.
+"""Phase 11 : benchmarks réels (binaire release `compact-cli bench`) + 7-Zip sur les MÊMES données, même machine.
 Les durées dépendent de la machine ; rien n'est extrapolé. Jeux de données générés localement, reproductibles
 (graine fixe pour l'incompressible ; texte = sources Rust du cache cargo ; mixte = binaires du projet + JS).
 Usage : python run_bench.py [runs]  -> Benchmarks/bench.json + Benchmarks/BENCHMARKS.md"""
@@ -6,7 +6,7 @@ import json, os, platform, random, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-RLE = ROOT / "backend/target/release/rle.exe"
+Compact = ROOT / "backend/target/release/compact-cli.exe"
 SEVENZ = Path(r"C:\Program Files\7-Zip\7z.exe")
 RUNS = int(sys.argv[1]) if len(sys.argv) > 1 else 3
 
@@ -27,7 +27,7 @@ def make_sets(w):
         except OSError: pass
     sets["texte (sources Rust)"] = t
     m = w / "mixte"; m.mkdir()
-    for src in [ROOT / "backend/target/release/rle.exe", ROOT / "frontend/src-tauri/target/release/rle-archive-app.exe",
+    for src in [ROOT / "backend/target/release/compact-cli.exe", ROOT / "frontend/src-tauri/target/release/compact-app.exe",
                 ROOT / "frontend/src-tauri/target/release/bundle/nsis"]:
         if src.is_file(): shutil.copy2(src, m / src.name)
         elif src.is_dir():
@@ -54,7 +54,7 @@ def main():
     out = {"machine": {"os": platform.platform(), "cpu": platform.processor(), "cores": os.cpu_count()}, "runs": RUNS, "sets": []}
     for name, d in make_sets(w).items():
         size = total(d)
-        r = subprocess.run([str(RLE), "bench", str(d), "--runs", str(RUNS), "--json"], capture_output=True, check=True)
+        r = subprocess.run([str(Compact), "bench", str(d), "--runs", str(RUNS), "--json"], capture_output=True, check=True)
         rle_rows = json.loads(r.stdout)
         rle_rows = rle_rows["results"]
         s7 = []
@@ -68,19 +68,19 @@ def main():
                 sz = o.stat().st_size; o.unlink()
             ts.sort()
             s7.append({"label": label, "median_ms": ts[len(ts) // 2], "size": sz})
-        out["sets"].append({"name": name, "input_bytes": size, "rle": rle_rows, "sevenzip": s7})
+        out["sets"].append({"name": name, "input_bytes": size, "compact-cli": rle_rows, "sevenzip": s7})
         print(name, size, flush=True)
     (ROOT / "Benchmarks").mkdir(exist_ok=True)
     (ROOT / "Benchmarks/bench.json").write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf-8")
     L = ["# Benchmarks (mesures réelles)", "",
-         f"Machine : {out['machine']['os']}, {out['machine']['cores']} cœurs logiques. Binaire `rle` **release**, {RUNS} passes (médiane). "
+         f"Machine : {out['machine']['os']}, {out['machine']['cores']} cœurs logiques. Binaire `compact-cli` **release**, {RUNS} passes (médiane). "
          "7-Zip = `7z.exe` du système sur les mêmes données. Durées dépendantes de la machine ; une seule machine testée.", ""]
     for s in out["sets"]:
         L += [f"## {s['name']} — {s['input_bytes']/1e6:.1f} Mo", "", "| Moteur | Format/niveau | Taille (Mo) | Ratio | Médiane (ms) | Débit (Mo/s) | Vérifié |", "|---|---|---|---|---|---|---|"]
-        for r in s["rle"]:
+        for r in s["compact-cli"]:
             sz = r.get("bytes") or 0
             med = r.get("median_ms") or 0
-            L.append(f"| RLE | {r['format']} {r['level']} | {sz/1e6:.2f} | {sz/s['input_bytes']:.3f} | {med:.0f} | {(s['input_bytes']/1e6)/(med/1000) if med else 0:.0f} | {r.get('verified')} |")
+            L.append(f"| Compact | {r['format']} {r['level']} | {sz/1e6:.2f} | {sz/s['input_bytes']:.3f} | {med:.0f} | {(s['input_bytes']/1e6)/(med/1000) if med else 0:.0f} | {r.get('verified')} |")
         for r in s["sevenzip"]:
             L.append(f"| 7-Zip | {r['label']} | {r['size']/1e6:.2f} | {r['size']/s['input_bytes']:.3f} | {r['median_ms']:.0f} | {(s['input_bytes']/1e6)/(r['median_ms']/1000):.0f} | (non relu) |")
         L.append("")

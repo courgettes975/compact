@@ -17,7 +17,7 @@ export interface BenchResult { input_bytes: number; runs: number; os: string; cp
 export interface Preview { kind: "text" | "binary"; text?: string; hex?: string[]; size: number; shown: number; truncated: boolean }
 export interface DirListing { path: string; parent: string | null; entries: { name: string; is_dir: boolean; size: number }[] }
 export interface SelectedResult { copied: number; skipped: [string, string][]; rejected: [string, string][] }
-export type CreateFormat = "zip" | "7z" | "tar" | "tar.gz" | "tar.xz";
+export type CreateFormat = "zip" | "7z" | "tar" | "tar.gz" | "tar.xz" | "iso";
 
 export const api = {
   detect: (path: string) => invoke<string>("detect_format", { path }),
@@ -65,7 +65,7 @@ export const api = {
   /** macOS : fichier ouvert depuis le Finder alors que l'application tourne déjà. */
   onOpenFile: async (cb: (path: string) => void): Promise<() => void> => {
     try {
-      return await listen<string>("rle://open-file", (e) => cb(e.payload));
+      return await listen<string>("compact-cli://open-file", (e) => cb(e.payload));
     } catch {
       return () => {}; // hors Tauri (navigateur / tests)
     }

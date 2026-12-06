@@ -9,8 +9,8 @@ docker run --rm --tmpfs /small:rw,size=3m -v "$ROOT:/src:ro" debian:12-slim sh -
   apt-get update -qq >/dev/null
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq build-essential curl ca-certificates pkg-config >/dev/null
   curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal >/dev/null 2>&1; . /root/.cargo/env
-  mkdir /work && cp -r /src/backend /work/backend && cd /work/backend && cargo build --release -p rle-cli 2>&1 | tail -1
-  R=/work/backend/target/release/rle
+  mkdir /work && cp -r /src/backend /work/backend && cd /work/backend && cargo build --release -p compact-cli 2>&1 | tail -1
+  R=/work/backend/target/release/compact-cli
   mkdir -p /data/in && for i in 1 2 3; do head -c 2000000 /dev/urandom > /data/in/f$i.bin; done
   (cd /data/in && sha256sum f*.bin > /data/ref.sha)
   fail=0

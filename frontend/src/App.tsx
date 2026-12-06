@@ -11,9 +11,9 @@ interface Notice { tone: Tone; text: string; lines?: string[] }
 interface Job { id: number; op: Key; target: string; ok: boolean; detail: string; at: string }
 interface Opened { path: string; format: string; entries: Entry[] }
 
-const FORMATS: CreateFormat[] = ["zip", "7z", "tar", "tar.gz", "tar.xz"];
-const RECENT_KEY = "rle.recent";
-const FAV_KEY = "rle.favorites";
+const FORMATS: CreateFormat[] = ["zip", "7z", "tar", "tar.gz", "tar.xz", "iso"];
+const RECENT_KEY = "compact-cli.recent";
+const FAV_KEY = "compact-cli.favorites";
 const NAV: { view: View; label: Key }[] = [
   { view: "home", label: "home" },
   { view: "tasks", label: "tasks" },
@@ -243,7 +243,7 @@ export default function App() {
     const out = await api.pickSave(`${first}.${format}`);
     if (!out) return;
     const eff = selProfile?.format ?? format;
-    const cpw = !eff.startsWith("tar") && createPw ? createPw : undefined;
+    const cpw = !eff.startsWith("tar") && eff !== "iso" && createPw ? createPw : undefined;
     const job = () => (selProfile ? api.createProfile(out, inputs, selProfile.name, cpw) : api.create(out, inputs, format, cpw));
     const r = await run("opCreate", out, job, (x) => ({
       tone: "ok", text: `${L("okCreate", { files: x.files })} → ${out}`,

@@ -25,6 +25,7 @@ Rien n'est marqué ✅ sans exécution réelle.
 | TAR.GZ | ✅ | ✅ (CRC32 de fin de flux, corrigé en Phase 11) | ✅ | ✅ | ❌ | — | fuzz 0 faux positif |
 | TAR.XZ | ✅ | ✅ | ✅ | ✅ | ❌ | — | fuzz 0 faux positif |
 | GZ / XZ simples | ✅ lecture | ✅ | ✅ | ✅ | ❌ | — | tests |
+| ISO 9660 + Joliet | ✅ (création seule) | ❌ | ❌ (non lu par le moteur ; Windows/p7zip le lisent) | ❌ | ❌ | — | isovfy sans erreur, p7zip extrait à l'identique, montage Windows OK. Pas de Rock Ridge, pas El Torito, fichier < 4 Gio |
 | Volumes `.001` | ✅ découpe + lecture | ✅ | ✅ | ✅ | ❌ | — | tests |
 
 Oracle d'interopérabilité : 7-Zip 7z.exe uniquement. Pas de test avec WinRAR/Keka/Archive Utility/p7zip Linux/unzip.

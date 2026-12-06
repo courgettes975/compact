@@ -1,4 +1,4 @@
-# Recherche GitHub / écosystème — RLE Archive (Phase 01)
+# Recherche GitHub / écosystème — Compact (Phase 01)
 
 Date de la recherche : 2026-12-06. Auteur : agent A15 (licences).
 Aucun code n'a été copié ni téléchargé dans le projet. Les métadonnées proviennent de l'API GitHub (`gh api`), de l'API crates.io et des pages officielles citées.
@@ -12,7 +12,7 @@ Aucun code n'a été copié ni téléchargé dans le projet. Les métadonnées p
 
 ## 1. Synthèse
 
-| Projet | Langage | Licence (SPDX / texte) | Dernier push [V] | Étoiles [V] | Réutilisation pour RLE Archive |
+| Projet | Langage | Licence (SPDX / texte) | Dernier push [V] | Étoiles [V] | Réutilisation pour Compact |
 | --- | --- | --- | --- | --- | --- |
 | 7-Zip (ip7z/7zip) | C/C++ | LGPL-2.1-or-later + restriction unRAR sur `Rar*` ; BSD-3 (Lzfse, ZstdDec), BSD-2 (Xxh64) | 2026-11-07 | 4713 | Référence de comportement ; binaire externe ou lib dynamique possible (LGPL). Ne pas recopier de code. |
 | p7zip (p7zip-project) | C/C++ | Texte de 7-Zip 2020 : LGPL + restriction unRAR | 2025-05-20 | 966 | Portage Unix ; privilégier 7-Zip officiel (7zz) sur Linux/macOS. |
@@ -95,7 +95,7 @@ Aucun code n'a été copié ni téléchargé dans le projet. Les métadonnées p
 ### 2.10 Crate `zip` (zip-rs/zip2) — https://github.com/zip-rs/zip2
 - Rust, MIT, v9.9.0 du 2026-11-28 ; 393 étoiles [V]. Dépôt de la crate `zip` d'après crates.io [V].
 - Compression : Deflate, Deflate64 (lecture), Bzip2, LZMA (lecture), XZ, PPMd, Zstd (non revérifié [I]), chiffrement AES (AE-1/AE-2) ; ZipCrypto : non revérifié [I]. Certains codecs sont en lecture seule (README) [V].
-- Risques : surface de zip-slip côté appelant (validation des chemins à la charge de RLE Archive) ; dépendances optionnelles par features.
+- Risques : surface de zip-slip côté appelant (validation des chemins à la charge de Compact) ; dépendances optionnelles par features.
 - Réutilisation : dépendance directe recommandée (A02/A07).
 
 ### 2.11 Crate `sevenz-rust2` — https://github.com/hasenbanck/sevenz-rust2

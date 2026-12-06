@@ -28,7 +28,7 @@ jobs:
         with: { node-version: 22 }
       - run: cargo test --release
         working-directory: backend
-      - run: cargo build --release -p rle-cli
+      - run: cargo build --release -p compact-cli
         working-directory: backend
       - run: npm ci && npm test
         working-directory: frontend
@@ -38,7 +38,7 @@ jobs:
         run: cd frontend/src-tauri/target/release/bundle/deb && sha256sum *.deb | tee SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: rle-archive-${{ matrix.image == 'debian:12' && 'debian12' || 'debian13' }}-deb
+          name: compact-${{ matrix.image == 'debian:12' && 'debian12' || 'debian13' }}-deb
           path: |
             frontend/src-tauri/target/release/bundle/deb/*.deb
             frontend/src-tauri/target/release/bundle/deb/SHA256SUMS.txt

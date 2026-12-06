@@ -1,6 +1,6 @@
 # Audit final (jalon 0.9.0, candidat à la version 1.0)
 
-Date : 2026-12-06. Portée : dépôt `courgettes975/rle-archive`, commit de la Phase 11.
+Date : 2026-12-06. Portée : dépôt `courgettes975/compact`, commit de la Phase 11.
 
 ## 1. Sécurité du code
 | Contrôle | Résultat | Preuve |

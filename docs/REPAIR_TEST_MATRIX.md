@@ -1,9 +1,9 @@
 # Matrice des scénarios — exécution réelle
 
-Oracle : 7-Zip (`7z.exe`) pour la fixture. Moteur RLE : binaire `rle.exe` (Phase 03). NOT RUN = fonction non implémentée.
+Oracle : 7-Zip (`7z.exe`) pour la fixture. Moteur Compact : binaire `compact-cli.exe` (Phase 03). NOT RUN = fonction non implémentée.
 RAR-001..020 : N/A (hors périmètre, décision utilisateur).
 
-| ID | Scénario | Fixture/Oracle | Moteur RLE | Détail moteur |
+| ID | Scénario | Fixture/Oracle | Moteur Compact | Détail moteur |
 |---|---|---|---|---|
 | ZIP-001 | ZIP sain | PASS | PASS | test rc=0, diagnose rc=0, extract rc=0, hashes 3/3, faux=[] |
 | ZIP-002 | Répertoire central supprimé | PASS | PASS | diagnose rc=1 (détecté); repair écrit 3 (min 3), vérifié=True, hashes bons 3, FAUX=[] |

@@ -1,23 +1,23 @@
 ﻿<#
 .SYNOPSIS
-  Construit la version portable : dossier + zip (exe GUI, rle.exe, scripts, LISEZMOI) et son SHA-256.
+  Construit la version portable : dossier + zip (exe GUI, compact-cli.exe, scripts, LISEZMOI) et son SHA-256.
   Prerequis : build release deja fait (cargo build --release dans backend ; tauri build --no-bundle dans frontend).
 #>
 param([string]$Version = '0.9.0', [string]$Out = (Join-Path $PSScriptRoot '..\..\dist'))
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
-$gui = Join-Path $root 'frontend\src-tauri\target\release\rle-archive-app.exe'
-$cli = Join-Path $root 'backend\target\release\rle.exe'
+$gui = Join-Path $root 'frontend\src-tauri\target\release\compact-app.exe'
+$cli = Join-Path $root 'backend\target\release\compact-cli.exe'
 foreach ($p in @($gui, $cli)) { if (-not (Test-Path $p)) { throw "Introuvable : $p (faire d'abord les builds release)" } }
-$name = "RLE-Archive-$Version-windows-x64-portable"
+$name = "Compact-$Version-windows-x64-portable"
 $stage = Join-Path $Out $name
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 Copy-Item $gui, $cli, (Join-Path $PSScriptRoot 'shell-integration.ps1') $stage
 @"
-RLE Archive $Version - version portable (Windows x64)
+Compact $Version - version portable (Windows x64)
 
-- Lancer rle-archive-app.exe (interface) ou rle.exe (ligne de commande : rle --help).
+- Lancer compact-app.exe (interface) ou compact-cli.exe (ligne de commande : compact-cli --help).
 - Necessite Microsoft Edge WebView2 Runtime (present par defaut sur Windows 11).
 - Aucune installation, rien n'est ecrit hors de ce dossier, sauf si vous lancez :
     powershell -ExecutionPolicy Bypass -File shell-integration.ps1 -Install     (menu contextuel, HKCU)

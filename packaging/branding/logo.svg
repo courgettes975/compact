@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2DA0FF"/>
+      <stop offset="1" stop-color="#5B3FE0"/>
+    </linearGradient>
+    <linearGradient id="box" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#DCE8FF"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="230" fill="url(#bg)"/>
+  <!-- lid -->
+  <rect x="190" y="228" width="644" height="188" rx="44" fill="url(#box)"/>
+  <!-- body -->
+  <path d="M236 440h552v286a70 70 0 0 1-70 70H306a70 70 0 0 1-70-70z" fill="url(#box)"/>
+  <!-- zipper teeth -->
+  <g fill="#3B5BDB">
+    <rect x="452" y="262" width="56" height="30" rx="8"/><rect x="516" y="262" width="56" height="30" rx="8"/>
+    <rect x="452" y="304" width="56" height="30" rx="8"/><rect x="516" y="304" width="56" height="30" rx="8"/>
+    <rect x="452" y="346" width="56" height="30" rx="8"/><rect x="516" y="346" width="56" height="30" rx="8"/>
+    <rect x="452" y="388" width="56" height="30" rx="8"/><rect x="516" y="388" width="56" height="30" rx="8"/>
+  </g>
+  <!-- compress arrows -->
+  <g fill="none" stroke="#3B5BDB" stroke-width="40" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M330 540l82 70-82 70"/>
+    <path d="M694 540l-82 70 82 70"/>
+  </g>
+  <!-- zip pull -->
+  <rect x="470" y="480" width="84" height="150" rx="30" fill="#FFB020"/>
+  <circle cx="512" cy="570" r="20" fill="#FFFFFF"/>
+</svg>

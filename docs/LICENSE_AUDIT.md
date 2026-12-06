@@ -1,4 +1,4 @@
-# Audit des licences — RLE Archive (Phase 01)
+# Audit des licences — Compact (Phase 01)
 
 Date : 2026-12-06. Auteur : agent A15 (licences).
 Ce document est une analyse technique de conformité, **pas un avis juridique**. Toute décision de distribution commerciale doit être validée par un juriste.
@@ -53,7 +53,7 @@ Deux formulations existent et doivent être distinguées [V] :
 - Les sources unRAR ne peuvent pas servir à recréer l'algorithme de compression RAR ; la distribution de sources unRAR modifiées, séparément ou dans un autre logiciel, est permise si la documentation et les commentaires de code précisent clairement que le code ne peut pas servir à développer un archiveur compatible RAR (WinRAR).
 - Pour les fichiers `Rar*`, il faut respecter **à la fois** la LGPL et cette restriction.
 
-### 3.2 Ce que cela implique pour RLE Archive
+### 3.2 Ce que cela implique pour Compact
 
 1. **Interdiction de recréer l'algorithme RAR.** Le projet ne doit ni implémenter ni exposer la **compression** RAR, ni utiliser le code UnRAR comme base d'un compresseur compatible RAR. Pas de bouton, de commande CLI ni de format de sortie « RAR » en création. (Fait : exigence de licence [V].)
 2. **Redistribution du code source UnRAR.** Si la build intègre le code UnRAR (cas de `unrar_sys`, qui compile les sources C++ vendorisées [V]) :
@@ -62,7 +62,7 @@ Deux formulations existent et doivent être distinguées [V] :
    - la notice du produit doit mentionner que le code UnRAR ne peut pas servir à développer un archiveur compatible RAR.
 3. **Redistribution du binaire.** Le texte A (7.1.0) autorise la distribution de l'utilitaire, y compris à l'intérieur d'autres logiciels [V]. Une variante plus ancienne du texte, fournie dans `DOC/unRarLicense.txt` du dépôt 7-Zip, ajoute qu'aucune personne ni société ne peut facturer la distribution d'UnRAR sans autorisation écrite du titulaire [V] ; cette clause n'apparaît pas dans le texte 7.1.0. Conclusion prudente : ne pas vendre UnRAR séparément ; son inclusion dans l'application est permise.
 4. **Pas de relicenciement.** Le code UnRAR n'est ni MIT/Apache ni LGPL : le wrapper `unrar` est MIT OR Apache-2.0 [V], mais l'artefact lié contient un code sous licence UnRAR. Le SPDX du produit doit donc refléter cela (voir 3.3).
-5. **Compatibilité avec une licence libre.** Cette licence n'est pas une licence open source au sens OSI/FSF (usage restreint par un champ d'application) ; la compatibilité avec un code GPL du projet est donc discutable [I, interprétation courante, non juridique]. À valider si RLE Archive choisit GPL/LGPL.
+5. **Compatibilité avec une licence libre.** Cette licence n'est pas une licence open source au sens OSI/FSF (usage restreint par un champ d'application) ; la compatibilité avec un code GPL du projet est donc discutable [I, interprétation courante, non juridique]. À valider si Compact choisit GPL/LGPL.
 6. **Applicabilité de la restriction à d'autres moteurs.** La restriction concerne le code UnRAR et ses dérivés (7-Zip `Rar*`). Une implémentation indépendante (crate `rar`, libarchive) n'en dépend pas *a priori*, mais l'indépendance de leur développement vis-à-vis du code UnRAR n'a pas été vérifiée [I].
 
 ### 3.3 Représentation SPDX suggérée
@@ -84,7 +84,7 @@ Le texte de licence UnRAR n'a pas, à notre connaissance, d'identifiant SPDX off
 ## 4. LGPL (7-Zip, éventuel)
 
 - 7-Zip est sous LGPL-2.1-or-later [V]. Si 7-Zip est utilisé **comme programme séparé**, les obligations se limitent à la notice et à la mise à disposition du texte de licence et des sources correspondantes (ou d'une offre écrite) [I, interprétation standard de la LGPL].
-- Une liaison statique dans le binaire RLE Archive imposerait de permettre le relink ; **à éviter** pour garder le produit permissif.
+- Une liaison statique dans le binaire Compact imposerait de permettre le relink ; **à éviter** pour garder le produit permissif.
 - Les fichiers Zstd/Lzfse/Xxh64 de 7-Zip sont en BSD ; ils ne dispensent pas de respecter la LGPL pour le reste.
 - La licence de 7-Zip contient aussi la mention des droits d'Igor Pavlov (« 1999-2026 ») : à reproduire dans les notices [V].
 
@@ -106,7 +106,7 @@ Le texte de licence UnRAR n'a pas, à notre connaissance, d'identifiant SPDX off
 | R3 | Dépendances transitives non auditées | Moyen | À faire dès que `Cargo.lock` existe. |
 | R4 | Licence de Keka et contenu de PeaZip non vérifiés | Faible (références seulement) | Ne rien réutiliser. |
 | R5 | Indépendance du code `rar` et libarchive vis-à-vis d'UnRAR non vérifiée | Moyen | À contrôler avant de s'en prévaloir. |
-| R6 | Licence du projet RLE Archive non encore décidée | Moyen | Décision en Phase 02 ; conditionne GPL vs permissive. |
+| R6 | Licence du projet Compact non encore décidée | Moyen | Décision en Phase 02 ; conditionne GPL vs permissive. |
 | R7 | Marques : « RAR » et « WinRAR » appartiennent à RARLAB/win.rar GmbH [I] | Faible | Utiliser le nom du format sans suggérer d'affiliation. |
 | R8 | Brevets sur algorithmes (ex. AES, LZMA) | Faible | Non évalué [I]. |
 

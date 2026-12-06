@@ -5,7 +5,7 @@
       "dmg"
     ],
     "resources": {
-      "../../backend/target/release/rle": "rle"
+      "../../backend/target/release/compact-cli": "compact-cli"
     },
     "macOS": {
       "minimumSystemVersion": "11.0"
@@ -27,7 +27,7 @@
           "tgz",
           "001"
         ],
-        "name": "Archive RLE",
+        "name": "Archive Compact",
         "description": "Archive (zip, 7z, tar...)",
         "role": "Viewer"
       }

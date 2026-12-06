@@ -1,4 +1,4 @@
-# Qt 6 vs Tauri 2.x : évaluation pour RLE Archive
+# Qt 6 vs Tauri 2.x : évaluation pour Compact
 
 Date de rédaction : 2026-12-06. Portée : évaluation uniquement, aucun code ni prototype produit.
 Auteur : agent A06 (expert Qt).
@@ -13,7 +13,7 @@ Auteur : agent A06 (expert Qt).
 
 ## 1. Contexte projet
 
-RLE Archive : archiveur ZIP/7z/RAR, cibles Windows, macOS, Debian, interface « Apple-like », backend Rust prévu (Rust 1.100, Node 26, MSVC présents sur le poste de dev, cf. `docs/ENVIRONMENT_AUDIT.md`). Le travail lourd (compression, extraction, réparation) est dans le backend ; l'UI est surtout listes/arborescences, dialogues, barres de progression, drag and drop.
+Compact : archiveur ZIP/7z/RAR, cibles Windows, macOS, Debian, interface « Apple-like », backend Rust prévu (Rust 1.100, Node 26, MSVC présents sur le poste de dev, cf. `docs/ENVIRONMENT_AUDIT.md`). Le travail lourd (compression, extraction, réparation) est dans le backend ; l'UI est surtout listes/arborescences, dialogues, barres de progression, drag and drop.
 
 ## 2. Résumé des deux options
 
@@ -96,7 +96,7 @@ Faits sourcés :
 - Qt WebEngine : licence et taille non vérifiées (page consultée n'en parle pas).
 - Tauri : Apache-2.0 et MIT [S9] ; aucune contrainte de copyleft sur l'application. Les dépendances (crates, npm) et les moteurs d'archives (RAR en particulier) restent à auditer séparément (A15) : la licence du framework UI ne règle pas la restriction RAR.
 
-Analyse : si RLE Archive est open source compatible LGPL/GPL, Qt LGPL est viable avec liaison dynamique et notices. Si le produit doit rester fermé ou être vendu sans contraintes, il faut soit respecter strictement la LGPL (re-lien possible, notices, licence affichée, éviter les modules GPL-only), soit payer la licence commerciale. Tauri supprime ce sujet pour la couche UI.
+Analyse : si Compact est open source compatible LGPL/GPL, Qt LGPL est viable avec liaison dynamique et notices. Si le produit doit rester fermé ou être vendu sans contraintes, il faut soit respecter strictement la LGPL (re-lien possible, notices, licence affichée, éviter les modules GPL-only), soit payer la licence commerciale. Tauri supprime ce sujet pour la couche UI.
 
 ### 8.4 Maintenance
 - Tauri : version 2.13.0 observée dans les releases GitHub [S10], donc projet actif ; dépendance à l'écosystème Rust + Node (recompilations, mises à jour de crates, WRY/TAO). Les correctifs de la webview viennent de l'OS [S3], ce qui décharge l'équipe mais impose des tests de régression sur chaque version d'OS/webview.
@@ -112,7 +112,7 @@ Analyse : si RLE Archive est open source compatible LGPL/GPL, Qt LGPL est viable
 
 ## 10. Recommandation
 
-**Retenir Tauri 2.x** pour RLE Archive, sous réserve des vérifications 2 et 3 ci-dessus sur Debian.
+**Retenir Tauri 2.x** pour Compact, sous réserve des vérifications 2 et 3 ci-dessus sur Debian.
 
 Arguments :
 1. Le backend est en Rust : Tauri l'intègre nativement (commandes Rust directes), alors que Qt impose une couche de liaison C++/Rust dont la maturité n'a pas été vérifiée ici, ou un backend C++.

@@ -1,4 +1,4 @@
-# Roadmap RLE Archive
+# Roadmap Compact
 
 | Phase | Intitulé | Jalon | Statut |
 |---|---|---|---|
@@ -17,3 +17,4 @@
 
 Aucune phase n'est validée sans preuve de test.
 
+> Renommage : le produit s'appelle désormais **Compact** (anciennement « RLE Archive »). Les rapports de phases 02-10 gardent l'ancien nom (noms d'artefacts et hashes d'époque). CLI : `compact-cli` (pas `compact`, déjà pris par l'outil Windows `compact.exe`).

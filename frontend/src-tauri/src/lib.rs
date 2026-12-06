@@ -1,13 +1,13 @@
-//! Commandes IPC de RLE Archive. Chaque commande appelle `rle_core::ops` (la sécurité
+//! Commandes IPC de Compact. Chaque commande appelle `compact_core::ops` (la sécurité
 //! est dans le moteur, pas ici) et s'exécute hors du fil de l'interface.
 //! Les chemins viennent de l'utilisateur (sélecteur de fichiers / glisser-déposer).
 
-use rle_core::{ops, Error, Limits, Secret};
+use compact_core::{ops, Error, Limits, Secret};
 use serde_json::Value;
 use std::path::PathBuf;
 
 /// Jeton de l'opération en cours (l'interface n'en lance qu'une à la fois).
-static CURRENT: std::sync::Mutex<Option<rle_core::cancel::CancelToken>> = std::sync::Mutex::new(None);
+static CURRENT: std::sync::Mutex<Option<compact_core::cancel::CancelToken>> = std::sync::Mutex::new(None);
 
 /// Annule l'opération en cours : le moteur s'arrête au prochain bloc et supprime ses sorties partielles.
 #[tauri::command]
@@ -18,13 +18,13 @@ fn cancel_operation() -> bool {
 /// Exécute une opération bloquante sans geler la fenêtre (annulable via `cancel_operation`).
 async fn blocking<F>(f: F) -> Result<Value, String>
 where
-    F: FnOnce() -> rle_core::Result<Value> + Send + 'static,
+    F: FnOnce() -> compact_core::Result<Value> + Send + 'static,
 {
-    let token = rle_core::cancel::CancelToken::new();
+    let token = compact_core::cancel::CancelToken::new();
     if let Ok(mut g) = CURRENT.lock() {
         *g = Some(token.clone());
     }
-    let r = tauri::async_runtime::spawn_blocking(move || rle_core::cancel::scope(&token, f)).await;
+    let r = tauri::async_runtime::spawn_blocking(move || compact_core::cancel::scope(&token, f)).await;
     if let Ok(mut g) = CURRENT.lock() {
         *g = None;
     }
@@ -46,7 +46,7 @@ fn secret(password: Option<String>) -> Option<Secret> {
 
 #[tauri::command]
 fn detect_format(path: String) -> Result<String, String> {
-    rle_core::detect(&PathBuf::from(path)).map(|f| format!("{f:?}")).map_err(|e| e.to_string())
+    compact_core::detect(&PathBuf::from(path)).map(|f| format!("{f:?}")).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -109,14 +109,14 @@ fn startup_path() -> Option<String> {
 
 #[tauri::command]
 fn list_profiles() -> Value {
-    serde_json::to_value(rle_core::profile::builtin()).unwrap_or(Value::Null)
+    serde_json::to_value(compact_core::profile::builtin()).unwrap_or(Value::Null)
 }
 
 #[tauri::command]
 async fn create_profile_archive(out: String, inputs: Vec<String>, profile: String, password: Option<String>) -> Result<Value, String> {
     blocking(move || {
         let inputs: Vec<PathBuf> = inputs.into_iter().map(PathBuf::from).collect();
-        let p = rle_core::profile::by_name(&profile)?;
+        let p = compact_core::profile::by_name(&profile)?;
         ops::create_profile(&PathBuf::from(out), &inputs, &p, secret(password).as_ref())
     })
     .await
@@ -174,7 +174,7 @@ pub fn run() {
             split_archive
         ])
         .build(tauri::generate_context!())
-        .expect("erreur au lancement de RLE Archive")
+        .expect("erreur au lancement de Compact")
         .run(|_app, _event| {
             // macOS uniquement (non compile ni teste sur cette machine Windows - voir PHASE-09).
             #[cfg(target_os = "macos")]
@@ -185,7 +185,7 @@ pub fn run() {
                     if let Ok(mut g) = OPENED.lock() {
                         *g = Some(p.clone());
                     }
-                    let _ = _app.emit("rle://open-file", p);
+                    let _ = _app.emit("compact-cli://open-file", p);
                 }
             }
         });
