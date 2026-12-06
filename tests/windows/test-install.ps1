@@ -9,7 +9,8 @@ param([string]$Setup = (Get-ChildItem (Join-Path $PSScriptRoot '..\..\frontend\s
 $ErrorActionPreference = 'Stop'
 $fail = 0
 function Check($name, $ok) { if ($ok) { "PASS  $name" } else { "FAIL  $name"; $script:fail++ } }
-$inst = Join-Path $env:TEMP 'rle_inst_test'; $w = Join-Path $env:TEMP 'rle_shell_test'
+# chemins avec espaces + accents : cas reel d'un profil utilisateur francais
+$inst = Join-Path $env:TEMP 'rle inst tést'; $w = Join-Path $env:TEMP 'rle shell tést'
 Remove-Item $inst, $w -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory "$w\proj" -Force | Out-Null; 'hello' | Set-Content "$w\proj\a.txt"
 $verb = 'HKCU:\Software\Classes\SystemFileAssociations\.zip\shell\RLEArchive.Open'
@@ -17,6 +18,13 @@ Check 'avant : aucune entree' (-not (Test-Path $verb))
 
 $p = Start-Process $Setup -ArgumentList '/S', "/D=$inst" -Wait -PassThru
 Check 'installation (code 0)' ($p.ExitCode -eq 0)
+# mise a jour : reinstaller par-dessus (meme dossier) doit reussir, garder une seule entree, ne pas toucher un fichier utilisateur
+'keep' | Set-Content "$inst\user-note.txt"
+$p = Start-Process $Setup -ArgumentList '/S', "/D=$inst" -Wait -PassThru
+Check 'mise a jour par-dessus (code 0)' ($p.ExitCode -eq 0)
+Check 'mise a jour : une seule entree de desinstallation' (@(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -like 'RLE*').Count -eq 1)
+Check 'mise a jour : fichier utilisateur conserve' ((Get-Content "$inst\user-note.txt" -ErrorAction SilentlyContinue) -eq 'keep')
+Remove-Item "$inst\user-note.txt" -Force -ErrorAction SilentlyContinue
 foreach ($f in 'rle-archive-app.exe', 'rle.exe', 'uninstall.exe') { Check "fichier $f" (Test-Path "$inst\$f") }
 Check 'rle.exe --version' ((& "$inst\rle.exe" --version) -like 'rle *')
 Check 'entree Ouvrir (.zip)' ((Get-ItemProperty "$verb\command").'(default)' -like "*rle-archive-app.exe* `"%1`"")
