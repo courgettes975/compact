@@ -4,7 +4,7 @@
 
 use crate::zip_repair::Status;
 use crate::tar_engine::{self, Codec};
-use crate::{detect, sevenz, zip_engine, zip_repair, Error, Format, Limits, Result};
+use crate::{detect, sevenz, volumes, zip_engine, zip_repair, Error, Format, Limits, Result};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -13,7 +13,7 @@ fn js<T: serde::Serialize>(v: &T) -> Value {
 }
 
 /// Liste : [{name,size,is_dir,...}].
-pub fn list(path: &Path) -> Result<Value> {
+fn list_inner(path: &Path) -> Result<Value> {
     Ok(match detect(path)? {
         Format::Zip => js(&zip_engine::list(path)?),
         Format::SevenZ => js(&sevenz::list(path)?),
@@ -23,7 +23,7 @@ pub fn list(path: &Path) -> Result<Value> {
 }
 
 /// Test d'intégrité : {ok, entries, failed:[[nom,erreur]]}.
-pub fn test(path: &Path, l: &Limits) -> Result<Value> {
+fn test_inner(path: &Path, l: &Limits) -> Result<Value> {
     Ok(match detect(path)? {
         Format::Zip => {
             let t = zip_engine::test(path, l)?;
@@ -44,7 +44,7 @@ pub fn test(path: &Path, l: &Limits) -> Result<Value> {
 
 /// Diagnostic sans écriture : {format, overall, intact, repairable, issues[], files[]}.
 /// `repairable` = vrai seulement si un moteur de réparation existe (ZIP).
-pub fn diagnose(path: &Path, l: &Limits) -> Result<Value> {
+fn diagnose_inner(path: &Path, l: &Limits) -> Result<Value> {
     match detect(path) {
         Ok(Format::SevenZ) => {
             let d = sevenz::diagnose(path, l)?;
@@ -76,7 +76,7 @@ pub fn diagnose(path: &Path, l: &Limits) -> Result<Value> {
 }
 
 /// Extraction sûre : {files, bytes, rejected:[[nom,raison]]}.
-pub fn extract(path: &Path, dest: &Path, l: &Limits) -> Result<Value> {
+fn extract_inner(path: &Path, dest: &Path, l: &Limits) -> Result<Value> {
     let (files, bytes, rejected) = match detect(path)? {
         Format::Zip => {
             let r = zip_engine::extract(path, dest, l)?;
@@ -109,9 +109,50 @@ pub fn create(out: &Path, inputs: &[PathBuf], fmt: &str) -> Result<Value> {
 }
 
 /// Réparation ZIP vers un NOUVEL fichier (l'original n'est jamais touché).
-pub fn repair(src: &Path, out: &Path, l: &Limits) -> Result<Value> {
+fn repair_inner(src: &Path, out: &Path, l: &Limits) -> Result<Value> {
+    if matches!(detect(src), Ok(Format::SevenZ)) {
+        return Ok(js(&sevenz::repair(src, out, l)?));
+    }
     let r = zip_repair::repair(src, out, l)?;
     Ok(js(&r))
+}
+
+/// Si `path` est un volume (`.001`), l'assemble dans un fichier temporaire pour l'opération.
+fn resolved<T>(path: &Path, f: impl FnOnce(&Path) -> Result<T>) -> Result<T> {
+    if volumes::is_volume(path) {
+        let tmp = volumes::join(path)?;
+        f(tmp.path())
+    } else {
+        f(path)
+    }
+}
+
+pub fn list(path: &Path) -> Result<Value> {
+    resolved(path, list_inner)
+}
+pub fn test(path: &Path, l: &Limits) -> Result<Value> {
+    resolved(path, |p| test_inner(p, l))
+}
+pub fn extract(path: &Path, dest: &Path, l: &Limits) -> Result<Value> {
+    resolved(path, |p| extract_inner(p, dest, l))
+}
+/// Diagnostic ; un volume manquant est un résultat (archive corrompue), pas une erreur.
+pub fn diagnose(path: &Path, l: &Limits) -> Result<Value> {
+    match resolved(path, |p| diagnose_inner(p, l)) {
+        Err(Error::Archive(m)) if m.starts_with("volume manquant") || m.starts_with("aucun volume") => Ok(json!({
+            "format": "Volumes", "overall": "Corrupted", "intact": false, "repairable": false,
+            "issues": [m], "files": []})),
+        r => r,
+    }
+}
+/// Réparation vers un NOUVEAU fichier : 7z → récupération des fichiers vérifiés ; sinon ZIP.
+pub fn repair(src: &Path, out: &Path, l: &Limits) -> Result<Value> {
+    resolved(src, |p| repair_inner(p, out, l))
+}
+
+/// Découpe une archive en volumes `.001`, `.002`, … ; renvoie les chemins créés.
+pub fn split(src: &Path, size: u64) -> Result<Value> {
+    Ok(json!({"volumes": volumes::split(src, size)?}))
 }
 
 #[cfg(test)]
@@ -163,3 +204,4 @@ mod tests {
         assert_eq!(fs::read(&z).unwrap(), before);
     }
 }
+

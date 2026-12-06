@@ -84,16 +84,16 @@
   "title": "Multivolume complet",
   "fixture": "PASS",
   "detail": "7z t rc=0; hashes ok 3/3",
-  "engine": "NOT RUN",
-  "engine_detail": "multivolume : Phase 05"
+  "engine": "PASS",
+  "engine_detail": "test rc=0, diagnose rc=0, extract rc=0, hashes 3/3, faux=[]"
  },
  {
   "id": "ZIP-012",
   "title": "Volume manquant",
   "fixture": "PASS",
   "detail": "7z t rc=2 (erreur attendue)",
-  "engine": "NOT RUN",
-  "engine_detail": "multivolume : Phase 05"
+  "engine": "PASS",
+  "engine_detail": "diagnose rc=1 (détecté); repair rc=2, archive créée=False"
  },
  {
   "id": "ZIP-013",
@@ -244,16 +244,16 @@
   "title": "Multivolume complet",
   "fixture": "PASS",
   "detail": "7z t rc=0; hashes ok 3/3",
-  "engine": "NOT RUN",
-  "engine_detail": "multivolume : Phase 05"
+  "engine": "PASS",
+  "engine_detail": "test rc=0, diagnose rc=0, extract rc=0, hashes 3/3, faux=[]"
  },
  {
   "id": "7Z-012",
   "title": "Volume manquant",
   "fixture": "PASS",
   "detail": "7z t rc=2 (erreur attendue)",
-  "engine": "NOT RUN",
-  "engine_detail": "multivolume : Phase 05"
+  "engine": "PASS",
+  "engine_detail": "diagnose rc=1 (détecté); repair rc=2, archive créée=False"
  },
  {
   "id": "7Z-013",
@@ -292,24 +292,24 @@
   "title": "Flux indépendant intact (non solide, 1 fichier corrompu)",
   "fixture": "PASS",
   "detail": "7z t rc=2 (erreur attendue); fichiers intacts extraits 2 (min 2)",
-  "engine": "NOT RUN",
-  "engine_detail": "récupération 7z non implémentée (Phase 05) ; diagnostic seul"
+  "engine": "PASS",
+  "engine_detail": "diagnose rc=1 (détecté); repair écrit 2 (min 2), vérifié=True, hashes bons 2, FAUX=[]"
  },
  {
   "id": "7Z-018",
   "title": "Fichier partiellement décodé (solide copie, dernier corrompu)",
   "fixture": "PASS",
   "detail": "7z t rc=2 (erreur attendue); fichiers intacts extraits 2 (min 2)",
-  "engine": "NOT RUN",
-  "engine_detail": "récupération 7z non implémentée (Phase 05) ; diagnostic seul"
+  "engine": "PASS",
+  "engine_detail": "diagnose rc=1 (détecté); repair écrit 2 (min 2), vérifié=True, hashes bons 2, FAUX=[]"
  },
  {
   "id": "7Z-019",
   "title": "Nouvelle archive vérifiable (fixture saine)",
   "fixture": "PASS",
   "detail": "7z t rc=0; hashes ok 3/3",
-  "engine": "NOT RUN",
-  "engine_detail": "réparation 7z non implémentée (Phase 05)"
+  "engine": "PASS",
+  "engine_detail": "test rc=0, diagnose rc=0, extract rc=0, hashes 3/3, faux=[]"
  },
  {
   "id": "7Z-020",

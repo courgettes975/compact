@@ -1,12 +1,11 @@
-use clap::{Parser, Subcommand, ValueEnum};
-use rle_core::zip_repair::Status;
-use rle_core::tar_engine::{self, Codec};
-use rle_core::{detect, sevenz, zip_engine, zip_repair, Format, Limits};
+use clap::{Parser, Subcommand};
+use rle_core::{detect, ops, Limits};
+use serde_json::Value;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 #[derive(Parser)]
-#[command(name = "rle", version, about = "RLE Archive — CLI (Phase 03 : ZIP, 7z, TAR, GZIP, XZ)")]
+#[command(name = "rle", version, about = "RLE Archive — CLI (ZIP, 7z, TAR, GZIP, XZ ; volumes .001)")]
 struct Cli {
     /// Sortie JSON (machine).
     #[arg(long, global = true)]
@@ -27,18 +26,6 @@ struct Cli {
     cmd: Cmd,
 }
 
-#[derive(Clone, ValueEnum)]
-enum Fmt {
-    Zip,
-    #[value(name = "7z")]
-    SevenZ,
-    Tar,
-    #[value(name = "tar.gz")]
-    TarGz,
-    #[value(name = "tar.xz")]
-    TarXz,
-}
-
 #[derive(Subcommand)]
 enum Cmd {
     /// Détecte le format (lecture seule).
@@ -50,8 +37,8 @@ enum Cmd {
         out: PathBuf,
         #[arg(required = true)]
         inputs: Vec<PathBuf>,
-        #[arg(long, value_enum, default_value = "zip")]
-        format: Fmt,
+        #[arg(long, default_value = "zip", value_parser = ["zip", "7z", "tar", "tar.gz", "tar.xz"])]
+        format: String,
     },
     /// Extrait de façon sûre (aucun écrasement, chemins validés, limites).
     Extract { file: PathBuf, dest: PathBuf },
@@ -59,16 +46,44 @@ enum Cmd {
     Test { file: PathBuf },
     /// Diagnostic sans modification. Code 1 si l'archive n'est pas INTACT.
     Diagnose { file: PathBuf },
-    /// Reconstruit une archive saine (ZIP) avec les seuls fichiers vérifiés.
+    /// Reconstruit une archive saine (ZIP ou 7z) avec les seuls fichiers vérifiés.
     Repair { file: PathBuf, out: PathBuf },
+    /// Découpe une archive en volumes .001, .002, … (ex. --size 100m).
+    Split {
+        file: PathBuf,
+        #[arg(long)]
+        size: String,
+    },
 }
 
-fn emit<T: serde::Serialize>(json: bool, v: &T, human: impl FnOnce()) {
+/// « 4096 », « 64k », « 100m », « 2g » (binaire) → octets.
+fn parse_size(s: &str) -> Result<u64, String> {
+    let s = s.trim().to_ascii_lowercase();
+    let (num, mul) = match s.chars().last() {
+        Some('k') => (&s[..s.len() - 1], 1u64 << 10),
+        Some('m') => (&s[..s.len() - 1], 1 << 20),
+        Some('g') => (&s[..s.len() - 1], 1 << 30),
+        _ => (s.as_str(), 1),
+    };
+    num.parse::<u64>().ok().and_then(|n| n.checked_mul(mul)).filter(|&n| n > 0).ok_or_else(|| format!("taille invalide : {s}"))
+}
+
+fn emit(json: bool, v: &Value, human: impl FnOnce()) {
     if json {
         println!("{}", serde_json::to_string_pretty(v).unwrap());
     } else {
         human();
     }
+}
+
+fn pairs(v: &Value) -> Vec<(String, String)> {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|p| Some((p.get(0)?.as_str()?.to_string(), p.get(1)?.as_str()?.to_string())))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
@@ -85,134 +100,78 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
             0
         }
         Cmd::List { file } => {
-            match detect(&file)? {
-                Format::Zip => {
-                    let l = zip_engine::list(&file)?;
-                    emit(j, &l, || l.iter().for_each(|e| println!("{:>12}  {}", e.size, e.name)));
+            let l = ops::list(&file)?;
+            emit(j, &l, || {
+                for e in l.as_array().into_iter().flatten() {
+                    println!("{:>12}  {}", e["size"], e["name"].as_str().unwrap_or(""));
                 }
-                Format::SevenZ => {
-                    let l = sevenz::list(&file)?;
-                    emit(j, &l, || l.iter().for_each(|e| println!("{:>12}  {}", e.size, e.name)));
-                }
-                Format::Tar | Format::Gzip | Format::Xz => {
-                    let l = tar_engine::list(&file)?;
-                    emit(j, &l, || l.iter().for_each(|e| println!("{:>12}  {}", e.size, e.name)));
-                }
-                f => return Err(format!("format {f:?} non géré").into()),
-            }
+            });
             0
         }
         Cmd::Create { out, inputs, format } => {
-            let n = match format {
-                Fmt::Zip => zip_engine::create(&out, &inputs)?,
-                Fmt::SevenZ => sevenz::create(&out, &inputs)?,
-                Fmt::Tar => tar_engine::create(&out, &inputs, Codec::Plain)?,
-                Fmt::TarGz => tar_engine::create(&out, &inputs, Codec::Gzip)?,
-                Fmt::TarXz => tar_engine::create(&out, &inputs, Codec::Xz)?,
-            };
-            emit(j, &serde_json::json!({"files": n, "out": out}), || println!("{n} fichier(s) archivé(s) → {}", out.display()));
+            let r = ops::create(&out, &inputs, &format)?;
+            emit(j, &r, || println!("{} fichier(s) archivé(s) → {}", r["files"], out.display()));
             0
         }
         Cmd::Extract { file, dest } => {
-            let (files, bytes, rejected) = match detect(&file)? {
-                Format::Zip => {
-                    let r = zip_engine::extract(&file, &dest, &lim)?;
-                    (r.files, r.bytes, r.rejected)
-                }
-                Format::SevenZ => {
-                    let r = sevenz::extract(&file, &dest, &lim)?;
-                    (r.files, r.bytes, r.rejected)
-                }
-                Format::Tar | Format::Gzip | Format::Xz => {
-                    let r = tar_engine::extract(&file, &dest, &lim)?;
-                    (r.files, r.bytes, r.rejected)
-                }
-                f => return Err(format!("format {f:?} non géré").into()),
-            };
-            emit(j, &serde_json::json!({"files": files, "bytes": bytes, "rejected": rejected}), || {
-                println!("{files} fichier(s), {bytes} octets");
+            let r = ops::extract(&file, &dest, &lim)?;
+            let rejected = pairs(&r["rejected"]);
+            emit(j, &r, || {
+                println!("{} fichier(s), {} octets", r["files"], r["bytes"]);
                 for (n, why) in &rejected {
                     eprintln!("REFUSÉ {n:?} : {why}");
                 }
             });
             if rejected.is_empty() { 0 } else { 3 }
         }
-        Cmd::Test { file } => match detect(&file)? {
-            Format::Zip => {
-                let t = zip_engine::test(&file, &lim)?;
-                let bad = !t.failed.is_empty();
-                emit(j, &t, || {
-                    println!("{}/{} OK", t.ok, t.entries);
-                    t.failed.iter().for_each(|(n, e)| eprintln!("ÉCHEC {n} : {e}"));
-                });
-                bad as u8
-            }
-            Format::SevenZ => {
-                let t = sevenz::test(&file, &lim)?;
-                emit(j, &t, || match &t.error {
-                    None => println!("OK ({} fichier(s))", t.files_read),
-                    Some(e) => eprintln!("ÉCHEC : {e}"),
-                });
-                (!t.ok) as u8
-            }
-            Format::Tar | Format::Gzip | Format::Xz => {
-                let t = tar_engine::test(&file, &lim)?;
-                let bad = !t.failed.is_empty();
-                emit(j, &t, || {
-                    println!("{}/{} OK", t.ok, t.entries);
-                    t.failed.iter().for_each(|(n, e)| eprintln!("ÉCHEC {n} : {e}"));
-                });
-                bad as u8
-            }
-            f => return Err(format!("format {f:?} non géré").into()),
-        },
-        Cmd::Diagnose { file } => match detect(&file) {
-            Ok(Format::SevenZ) => {
-                let d = sevenz::diagnose(&file, &lim)?;
-                let ok = d.overall == Status::Intact;
-                emit(j, &d, || {
-                    println!("7z : {:?}", d.overall);
-                    d.issues.iter().for_each(|i| println!(" - {i}"));
-                });
-                (!ok) as u8
-            }
-            // détection ZIP ou signature absente : le diagnostic ZIP sait reconstruire sans signature de tête
-            Ok(Format::Zip) | Err(_) => {
-                let d = zip_repair::diagnose(&file, &lim)?;
-                let ok = d.overall == Status::Intact;
-                emit(j, &d, || {
-                    println!("ZIP : {:?} (structure {})", d.overall, if d.structure_ok { "OK" } else { "endommagée" });
-                    d.issues.iter().for_each(|i| println!(" - {i}"));
-                    d.files.iter().for_each(|f| println!("   {:?} {} — {}", f.status, f.name, f.detail));
-                });
-                (!ok) as u8
-            }
-            // TAR/GZIP/XZ : diagnostic = lecture complète du flux (CRC vérifiés). Pas de réparation.
-            Ok(f @ (Format::Tar | Format::Gzip | Format::Xz)) => {
-                let t = tar_engine::test(&file, &lim)?;
-                let bad = !t.failed.is_empty();
-                let status = if bad { "CORRUPTED" } else { "INTACT" };
-                emit(j, &serde_json::json!({"format": format!("{f:?}"), "overall": status, "entries": t.entries, "ok": t.ok, "failed": t.failed}), || {
-                    println!("{f:?} : {status} ({}/{} OK)", t.ok, t.entries);
-                    t.failed.iter().for_each(|(n, e)| println!(" - {n} : {e}"));
-                });
-                bad as u8
-            }
-            Ok(f) => return Err(format!("diagnostic {f:?} non géré").into()),
-        },
+        Cmd::Test { file } => {
+            let t = ops::test(&file, &lim)?;
+            let ok = t["ok"].as_bool().unwrap_or(false);
+            emit(j, &t, || {
+                if ok {
+                    println!("OK ({} élément(s))", t["entries"]);
+                }
+                for (n, e) in pairs(&t["failed"]) {
+                    eprintln!("ÉCHEC {n} : {e}");
+                }
+            });
+            (!ok) as u8
+        }
+        Cmd::Diagnose { file } => {
+            let d = ops::diagnose(&file, &lim)?;
+            let ok = d["intact"].as_bool().unwrap_or(false);
+            emit(j, &d, || {
+                println!("{} : {}", d["format"].as_str().unwrap_or("?"), d["overall"].as_str().unwrap_or("?"));
+                for i in d["issues"].as_array().into_iter().flatten() {
+                    println!(" - {}", i.as_str().unwrap_or(""));
+                }
+                for f in d["files"].as_array().into_iter().flatten() {
+                    println!("   {} {} — {}", f["status"], f["name"].as_str().unwrap_or(""), f["detail"].as_str().unwrap_or(""));
+                }
+            });
+            (!ok) as u8
+        }
         Cmd::Repair { file, out } => {
-            let r = zip_repair::repair(&file, &out, &lim)?;
+            let r = ops::repair(&file, &out, &lim)?;
             emit(j, &r, || {
                 println!(
-                    "{:?} : {} fichier(s) écrit(s), archive vérifiée : {}",
-                    r.overall, r.written, r.output_verified
+                    "{} : {} fichier(s) écrit(s), archive vérifiée : {}",
+                    r["overall"].as_str().unwrap_or("?"), r["written"], r["output_verified"]
                 );
-                r.skipped.iter().for_each(|(n, w)| eprintln!("NON RÉCUPÉRÉ {n:?} : {w}"));
+                for (n, w) in pairs(&r["skipped"]) {
+                    eprintln!("NON RÉCUPÉRÉ {n:?} : {w}");
+                }
             });
-            match r.overall {
-                Status::Intact => 0,
-                _ => 1,
-            }
+            (r["overall"] != "Intact") as u8
+        }
+        Cmd::Split { file, size } => {
+            let r = ops::split(&file, parse_size(&size)?)?;
+            emit(j, &r, || {
+                for v in r["volumes"].as_array().into_iter().flatten() {
+                    println!("{}", v.as_str().unwrap_or(""));
+                }
+            });
+            0
         }
     })
 }
@@ -226,4 +185,3 @@ fn main() -> ExitCode {
         }
     }
 }
-

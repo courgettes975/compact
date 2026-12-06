@@ -15,8 +15,8 @@ RAR-001..020 : N/A (hors périmètre, décision utilisateur).
 | ZIP-008 | ZIP64 corrompu (données ; EOCD64 non couvert) | PASS | PASS | diagnose rc=1 (détecté); repair écrit 2 (min 2), vérifié=True, hashes bons 2, FAUX=[] |
 | ZIP-009 | ZIP chiffré AES-256 | PASS | NOT RUN | chiffrement : Phase 06 |
 | ZIP-010 | Mot de passe incorrect | PASS | NOT RUN | chiffrement : Phase 06 |
-| ZIP-011 | Multivolume complet | PASS | NOT RUN | multivolume : Phase 05 |
-| ZIP-012 | Volume manquant | PASS | NOT RUN | multivolume : Phase 05 |
+| ZIP-011 | Multivolume complet | PASS | PASS | test rc=0, diagnose rc=0, extract rc=0, hashes 3/3, faux=[] |
+| ZIP-012 | Volume manquant | PASS | PASS | diagnose rc=1 (détecté); repair rc=2, archive créée=False |
 | ZIP-013 | Fichier vide | PASS | PASS | test rc=0, diagnose rc=0, extract rc=0, hashes 2/2, faux=[] |
 | ZIP-014 | Noms Unicode | PASS | PASS | test rc=0, diagnose rc=0, extract rc=0, hashes 3/3, faux=[] |
 | ZIP-015 | Traversée de répertoires (fixture hostile) | PASS | PASS | extract rc=3 (3 = entrées refusées attendu) |
@@ -35,15 +35,15 @@ RAR-001..020 : N/A (hors périmètre, décision utilisateur).
 | 7Z-008 | Archive chiffrée (AES-256) | PASS | NOT RUN | chiffrement : Phase 06 |
 | 7Z-009 | Mot de passe incorrect | PASS | NOT RUN | chiffrement : Phase 06 |
 | 7Z-010 | En-tête chiffré endommagé | PASS | PASS | diagnose rc=1 (détecté) ; réparation 7z non implémentée (diagnostic seul) |
-| 7Z-011 | Multivolume complet | PASS | NOT RUN | multivolume : Phase 05 |
-| 7Z-012 | Volume manquant | PASS | NOT RUN | multivolume : Phase 05 |
+| 7Z-011 | Multivolume complet | PASS | PASS | test rc=0, diagnose rc=0, extract rc=0, hashes 3/3, faux=[] |
+| 7Z-012 | Volume manquant | PASS | PASS | diagnose rc=1 (détecté); repair rc=2, archive créée=False |
 | 7Z-013 | Fichier vide | PASS | PASS | test rc=0, diagnose rc=0, extract rc=0, hashes 2/2, faux=[] |
 | 7Z-014 | Noms Unicode | PASS | PASS | test rc=0, diagnose rc=0, extract rc=0, hashes 3/3, faux=[] |
 | 7Z-015 | Archive imbriquée | PASS | PASS | test rc=0, diagnose rc=0, extract rc=0, hashes 1/1, faux=[] |
 | 7Z-016 | Métadonnées irrécupérables (en-tête suivant mis à zéro) | PASS | PASS | diagnose rc=1 (détecté) ; réparation 7z non implémentée (diagnostic seul) |
-| 7Z-017 | Flux indépendant intact (non solide, 1 fichier corrompu) | PASS | NOT RUN | récupération 7z non implémentée (Phase 05) ; diagnostic seul |
-| 7Z-018 | Fichier partiellement décodé (solide copie, dernier corrompu) | PASS | NOT RUN | récupération 7z non implémentée (Phase 05) ; diagnostic seul |
-| 7Z-019 | Nouvelle archive vérifiable (fixture saine) | PASS | NOT RUN | réparation 7z non implémentée (Phase 05) |
+| 7Z-017 | Flux indépendant intact (non solide, 1 fichier corrompu) | PASS | PASS | diagnose rc=1 (détecté); repair écrit 2 (min 2), vérifié=True, hashes bons 2, FAUX=[] |
+| 7Z-018 | Fichier partiellement décodé (solide copie, dernier corrompu) | PASS | PASS | diagnose rc=1 (détecté); repair écrit 2 (min 2), vérifié=True, hashes bons 2, FAUX=[] |
+| 7Z-019 | Nouvelle archive vérifiable (fixture saine) | PASS | PASS | test rc=0, diagnose rc=0, extract rc=0, hashes 3/3, faux=[] |
 | 7Z-020 | Données irrécupérables (aléatoires) | PASS | PASS | diagnose rc=1 (détecté) ; réparation 7z non implémentée (diagnostic seul) |
 | SEC-001 | Traversée de répertoires | PASS | PASS | extract rc=3 (3 = entrées refusées attendu) |
 | SEC-002 | Chemin absolu | PASS | PASS | extract rc=3 (3 = entrées refusées attendu) |

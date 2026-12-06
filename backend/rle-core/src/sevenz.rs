@@ -243,9 +243,210 @@ pub fn diagnose(path: &Path, limits: &Limits) -> Result<SevenZDiagnosis> {
     Ok(d)
 }
 
+// ----------------------------- récupération / réparation --------------------
+#[derive(Debug, Serialize)]
+pub struct SevenZRepair {
+    pub written: usize,
+    pub skipped: Vec<(String, String)>,
+    /// L'archive reconstruite a été rouverte et décodée (CRC) avec succès.
+    pub output_verified: bool,
+    pub overall: Status,
+}
+
+/// Fichier plus gros que cela : non récupéré (la lecture individuelle se fait en mémoire).
+const MAX_FILE_MEM: u64 = 512 * 1024 * 1024;
+/// Après un échec de lecture séquentielle, nombre maximal de fichiers retentés un par un.
+const MAX_RETRIES: usize = 500;
+
+/// Reconstruit une nouvelle archive 7z avec les seuls fichiers dont le CRC a été vérifié.
+/// Exige un en-tête lisible (sinon `Unrecoverable`). Dans un bloc solide, tout ce qui suit
+/// le point de corruption est perdu. L'original n'est jamais modifié ; `dst` ne doit pas exister.
+pub fn repair(src: &Path, dst: &Path, limits: &Limits) -> Result<SevenZRepair> {
+    if dst.exists() {
+        return Err(Error::Archive("la destination existe déjà (jamais écrasée)".into()));
+    }
+    let mut rd = match ArchiveReader::open(src, Password::empty()) {
+        Ok(r) => r,
+        Err(e) => {
+            return Ok(SevenZRepair {
+                written: 0,
+                skipped: vec![("(archive)".into(), format!("en-tête illisible, récupération impossible : {e}"))],
+                output_verified: false,
+                overall: Status::Unrecoverable,
+            })
+        }
+    };
+    limits.check_files(rd.archive().files.len() as u64)?;
+    let stage = tempfile::tempdir()?;
+    let mut skipped: Vec<(String, String)> = Vec::new();
+    let mut done = std::collections::HashSet::<String>::new();
+    let mut total = 0u64;
+    let mut files_total = 0usize;
+    let mut staged_bytes = 0u64;
+
+    // Passe 1 : lecture séquentielle (rapide, un seul décodage par bloc).
+    let mut failed_at: Option<String> = None;
+    let res = rd.for_each_entries(|entry, reader| {
+        let name = entry.name().to_string();
+        let Ok(rel) = sanitize_entry_path(name.trim_end_matches('/'), limits) else {
+            skipped.push((name, "chemin dangereux ignoré".into()));
+            let _ = io::copy(reader, &mut io::sink());
+            return Ok(true);
+        };
+        let target = stage.path().join(&rel);
+        if entry.is_directory() {
+            fs::create_dir_all(&target)?;
+            return Ok(true);
+        }
+        files_total += 1;
+        if let Some(p) = target.parent() {
+            fs::create_dir_all(p)?;
+        }
+        let Ok(mut out) = OpenOptions::new().write(true).create_new(true).open(&target) else {
+            skipped.push((name, "nom en double ignoré".into()));
+            let _ = io::copy(reader, &mut io::sink());
+            return Ok(true);
+        };
+        match copy_limited(reader, &mut out, limits.max_total_bytes.saturating_sub(staged_bytes)) {
+            Ok(n) => {
+                staged_bytes += n;
+                total += 1;
+                done.insert(name);
+                Ok(true)
+            }
+            Err(e) => {
+                drop(out);
+                let _ = fs::remove_file(&target);
+                failed_at = Some(name);
+                Err(io::Error::other(e.to_string()).into())
+            }
+        }
+    });
+    let pass1_err = res.err().map(|e| e.to_string());
+
+    // Passe 2 : après une erreur, retente les fichiers restants un par un
+    // (les fichiers d'autres blocs ou non solides restent récupérables).
+    if let Some(msg) = &pass1_err {
+        if let Some(f) = &failed_at {
+            skipped.push((f.clone(), format!("données corrompues : {msg}")));
+        }
+        let entries: Vec<(String, u64, bool)> =
+            rd.archive().files.iter().map(|e| (e.name().to_string(), e.size(), e.is_directory())).collect();
+        let mut tries = 0usize;
+        for (name, size, is_dir) in entries {
+            if is_dir || done.contains(&name) || failed_at.as_deref() == Some(name.as_str()) || skipped.iter().any(|s| s.0 == name) {
+                continue;
+            }
+            files_total += 1;
+            if size > MAX_FILE_MEM {
+                skipped.push((name, "trop gros pour la récupération individuelle".into()));
+                continue;
+            }
+            if tries >= MAX_RETRIES {
+                skipped.push((name, "non retenté (trop de fichiers après la corruption)".into()));
+                continue;
+            }
+            tries += 1;
+            let Ok(rel) = sanitize_entry_path(name.trim_end_matches('/'), limits) else {
+                skipped.push((name, "chemin dangereux ignoré".into()));
+                continue;
+            };
+            match rd.read_file(&name) {
+                Ok(data) if staged_bytes + data.len() as u64 <= limits.max_total_bytes => {
+                    let target = stage.path().join(&rel);
+                    if let Some(p) = target.parent() {
+                        fs::create_dir_all(p)?;
+                    }
+                    match OpenOptions::new().write(true).create_new(true).open(&target) {
+                        Ok(mut o) => {
+                            o.write_all(&data)?;
+                            staged_bytes += data.len() as u64;
+                            total += 1;
+                            done.insert(name);
+                        }
+                        Err(_) => skipped.push((name, "nom en double ignoré".into())),
+                    }
+                }
+                Ok(_) => skipped.push((name, "limite de taille totale".into())),
+                Err(e) => skipped.push((name, format!("non récupérable : {e}"))),
+            }
+        }
+    }
+
+    if total == 0 {
+        return Ok(SevenZRepair { written: 0, skipped, output_verified: false, overall: Status::Unrecoverable });
+    }
+    let mut inputs: Vec<PathBuf> = fs::read_dir(stage.path())?.map(|e| e.map(|e| e.path())).collect::<io::Result<_>>()?;
+    inputs.sort();
+    if let Err(e) = create(dst, &inputs) {
+        let _ = fs::remove_file(dst);
+        return Err(e);
+    }
+    let verified = test(dst, limits).map(|t| t.ok && t.files_read as usize == total as usize).unwrap_or(false);
+    let overall = if verified && pass1_err.is_none() && skipped.is_empty() && total as usize == files_total {
+        Status::Intact
+    } else if verified {
+        Status::PartiallyRecovered
+    } else {
+        Status::RecoveredUnverified
+    };
+    Ok(SevenZRepair { written: total as usize, skipped, output_verified: verified, overall })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repair_recovers_intact_files_around_corruption() {
+        let d = tempfile::tempdir().unwrap();
+        let s = d.path().join("src");
+        fs::create_dir_all(&s).unwrap();
+        // contenu peu compressible et distinct, pour que chaque fichier occupe sa zone du flux
+        let mk = |seed: u32| -> Vec<u8> {
+            let mut x = seed;
+            (0..9000).map(|_| { x = x.wrapping_mul(1664525).wrapping_add(1013904223); (x >> 24) as u8 }).collect()
+        };
+        for i in 0..4u32 {
+            fs::write(s.join(format!("f{i}.bin")), mk(i + 1)).unwrap();
+        }
+        let z = d.path().join("o.7z");
+        create(&z, std::slice::from_ref(&s)).unwrap();
+        // corrompt le milieu des données (après l'en-tête de départ, avant l'en-tête final)
+        let mut b = fs::read(&z).unwrap();
+        let mid = 32 + 9000 * 2 + 4000;
+        for x in &mut b[mid..mid + 64] {
+            *x ^= 0xFF;
+        }
+        fs::write(&z, &b).unwrap();
+        let before = fs::read(&z).unwrap();
+        assert!(!test(&z, &Limits::default()).unwrap().ok);
+        let out = d.path().join("fixed.7z");
+        let r = repair(&z, &out, &Limits::default()).unwrap();
+        assert!(r.written >= 1 && r.written < 4, "{r:?}");
+        assert!(r.output_verified, "{r:?}");
+        assert_eq!(r.overall, Status::PartiallyRecovered);
+        assert_eq!(fs::read(&z).unwrap(), before, "original modifié");
+        // les fichiers récupérés sont identiques aux sources
+        let x = d.path().join("x");
+        extract(&out, &x, &Limits::default()).unwrap();
+        for e in fs::read_dir(x.join("src")).unwrap() {
+            let e = e.unwrap();
+            assert_eq!(fs::read(e.path()).unwrap(), fs::read(s.join(e.file_name())).unwrap());
+        }
+        assert!(repair(&z, &out, &Limits::default()).is_err(), "ne doit pas écraser");
+    }
+
+    #[test]
+    fn repair_header_garbage_is_unrecoverable_and_creates_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        let z = d.path().join("g.7z");
+        fs::write(&z, vec![7u8; 400]).unwrap();
+        let out = d.path().join("o.7z");
+        let r = repair(&z, &out, &Limits::default()).unwrap();
+        assert_eq!(r.overall, Status::Unrecoverable);
+        assert!(!out.exists());
+    }
 
     fn src(dir: &Path) -> PathBuf {
         let s = dir.join("src");

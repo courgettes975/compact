@@ -11,6 +11,7 @@ pub mod path;
 pub mod ops;
 pub mod sevenz;
 pub mod tar_engine;
+pub mod volumes;
 pub mod zip_engine;
 pub mod zip_repair;
 
@@ -18,6 +19,7 @@ pub use error::{Error, Result};
 pub use format::{detect, detect_bytes, Format};
 pub use limits::Limits;
 pub use path::{safe_join, sanitize_entry_path};
+
 
 
 

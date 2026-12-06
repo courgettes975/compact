@@ -10,15 +10,10 @@ RLE = r"D:\Claude\archiveur\backend\target\debug\rle.exe"
 
 # Fichiers récupérés minimum attendus pour les scénarios ZIP corrompus.
 REC_MIN = {"ZIP-002": 3, "ZIP-003": 3, "ZIP-004": 1, "ZIP-005": 2, "ZIP-006": 9,
-           "ZIP-008": 2, "ZIP-017": 3, "ZIP-019": 3}
+           "ZIP-008": 2, "ZIP-017": 3, "ZIP-019": 3, "7Z-017": 2, "7Z-018": 2}
 NOT_IMPL = {
     "ZIP-009": "chiffrement : Phase 06", "ZIP-010": "chiffrement : Phase 06",
-    "ZIP-011": "multivolume : Phase 05", "ZIP-012": "multivolume : Phase 05",
     "7Z-008": "chiffrement : Phase 06", "7Z-009": "chiffrement : Phase 06",
-    "7Z-011": "multivolume : Phase 05", "7Z-012": "multivolume : Phase 05",
-    "7Z-017": "récupération 7z non implémentée (Phase 05) ; diagnostic seul",
-    "7Z-018": "récupération 7z non implémentée (Phase 05) ; diagnostic seul",
-    "7Z-019": "réparation 7z non implémentée (Phase 05)",
     "SEC-008": "aucun secret manipulé avant Phase 06", "SEC-009": "annulation non implémentée",
     "SEC-010": "test espace disque non écrit", "SEC-012": "gestion fichiers temporaires non testée",
     "SEC-013": "interruption non testée", "SEC-014": "concurrence non testée",
@@ -93,8 +88,8 @@ def _check(id_, c, w):
         if not detected:
             return finish("FAIL", f"corruption NON détectée (diagnose rc={rd})")
         d = f"diagnose rc=1 (détecté)"
-        if id_.startswith("ZIP") or id_ in ("SEC-007",):
-            out = w / "rle_fixed.zip"
+        if id_.startswith("ZIP") or id_ in ("SEC-007", "7Z-012", "7Z-017", "7Z-018"):
+            out = w / ("rle_fixed.7z" if id_.startswith("7Z") else "rle_fixed.zip")
             rr, orp, _ = rle(["repair", path, out, "--json"])
             if id_ in REC_MIN:
                 rep = json.loads(orp)
