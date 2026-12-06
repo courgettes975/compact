@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, type CreateFormat, type Entry, type Profile } from "./api";
+import { api, type CreateFormat, type DirListing, type Entry, type Preview, type Profile } from "./api";
 import { baseName, formatSize, joinPath, stem } from "./format";
 import { detectLang, t, type Key, type Lang } from "./i18n";
 import { applyTheme, loadTheme, saveTheme, type ThemePref } from "./theme";
@@ -48,6 +48,11 @@ export default function App() {
   const [createPw, setCreatePw] = useState("");
   const [prompt, setPrompt] = useState<{ path: string; wrong: boolean } | null>(null);
   const [promptPw, setPromptPw] = useState("");
+  const [dual, setDual] = useState(false);
+  const [selL, setSelL] = useState<string[]>([]);
+  const [selR, setSelR] = useState<string[]>([]);
+  const [right, setRight] = useState<DirListing | null>(null);
+  const [pv, setPv] = useState<{ name: string; data: Preview } | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [profile, setProfile] = useState("");
   const [favs, setFavs] = useState<string[]>(loadRecent(FAV_KEY));
@@ -230,6 +235,42 @@ export default function App() {
     if (r) { setInputs([]); setCreatePw(""); }
   };
 
+  const toggle = (set: (f: (x: string[]) => string[]) => void, n: string) =>
+    set((x) => (x.includes(n) ? x.filter((y) => y !== n) : [...x, n]));
+
+  const doPreview = async (name: string) => {
+    if (!opened) return;
+    const r = await run("opPreview", opened.path, () => api.preview(opened.path, name, pw), () => ({ tone: "ok", text: `${L("preview")} : ${name}` }));
+    if (r) setPv({ name, data: r });
+  };
+
+  const openDir = async (path: string) => {
+    try {
+      setRight(await api.listDir(path));
+      setSelR([]);
+    } catch (e) {
+      setNotice({ tone: "err", text: `${L("error")} : ${errText(e)}` });
+    }
+  };
+  const chooseDir = async () => {
+    const f = await api.pickFolder();
+    if (f) await openDir(f);
+  };
+  const doCopyRight = async () => {
+    if (!opened || !right || !selL.length) return;
+    const r = await run("opExtract", opened.path, () => api.extractSelected(opened.path, selL, right.path, pw), (x) => ({
+      tone: x.skipped.length || x.rejected.length ? "warn" : "ok",
+      text: `${L("okCopied", { n: x.copied })} → ${right.path}`,
+      lines: [...x.skipped, ...x.rejected].map(([n, why]) => `${n} — ${why}`),
+    }));
+    if (r) { setSelL([]); await openDir(right.path); }
+  };
+  const doAddLeft = async () => {
+    if (!right || !selR.length) return;
+    await doModify(selR.map((n) => joinPath(right.path, n)), []);
+    setSelR([]);
+  };
+
   const doBench = async () => {
     if (!inputs.length) return;
     await run("opBench", inputs[0], () => api.bench(inputs, 3), (r) => ({
@@ -340,6 +381,7 @@ export default function App() {
               <button className="tool" disabled={disabled} onClick={doTest}>{L("test")}</button>
               <button className="tool" disabled={disabled} onClick={doDiagnose}>{L("diagnose")}</button>
               <button className="tool" disabled={disabled} onClick={doAddToArchive}>{L("addToArchive")}</button>
+              <button className="tool" aria-pressed={dual} onClick={() => setDual((d) => !d)}>{L("dualPane")}</button>
               <input type="search" placeholder={L("search")} value={filter} onChange={(e) => setFilter(e.target.value)} />
             </div>
             <div className="actions">
@@ -349,14 +391,18 @@ export default function App() {
               </label>
             </div>
             <p className="muted small">{L("repairHint")} {L("modifyHint")}</p>
+            <div className={dual ? "dual" : undefined}>
             <table>
-              <thead><tr><th>{L("name")}</th><th className="num">{L("size")}</th><th /></tr></thead>
+              <thead><tr><th /><th>{L("name")}</th><th className="num">{L("size")}</th><th /></tr></thead>
               <tbody>
                 {shown.map((e) => (
                   <tr key={e.name}>
+                    <td><input type="checkbox" aria-label={`${L("select")} ${e.name}`} checked={selL.includes(e.name)} onChange={() => toggle(setSelL, e.name)} /></td>
                     <td>{e.name}</td>
                     <td className="num">{e.is_dir ? "—" : formatSize(e.size, lang)}</td>
                     <td className="num">
+                      {!e.is_dir && <button className="link" disabled={disabled} aria-label={`${L("preview")} ${e.name}`}
+                        onClick={() => doPreview(e.name)}>{L("preview")}</button>}{" "}
                       <button className="link" disabled={disabled} aria-label={`${L("removeEntry")} ${e.name}`}
                         onClick={() => doModify([], [e.name])}>{L("removeEntry")}</button>
                     </td>
@@ -364,6 +410,43 @@ export default function App() {
                 ))}
               </tbody>
             </table>
+            {dual && (
+              <div className="pane" aria-label={L("dualPane")} role="region">
+                <div className="actions">
+                  <button className="tool" disabled={disabled} onClick={chooseDir}>{L("pickDir")}</button>
+                  {right?.parent && <button className="link" onClick={() => openDir(right.parent!)}>{L("parentDir")}</button>}
+                </div>
+                {!right ? <p className="muted">{L("noDir")}</p> : (
+                  <>
+                    <p className="muted small" title={right.path}>{right.path}</p>
+                    <ul className="list">
+                      {right.entries.map((e) => (
+                        <li key={e.name}>
+                          <input type="checkbox" aria-label={`${L("select")} ${e.name} (${L("dualPane")})`} checked={selR.includes(e.name)} onChange={() => toggle(setSelR, e.name)} />{" "}
+                          {e.is_dir
+                            ? <button className="link" onClick={() => openDir(joinPath(right.path, e.name))}>{e.name}/</button>
+                            : <span>{e.name} <span className="muted">{formatSize(e.size, lang)}</span></span>}
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="actions">
+                      <button className="tool" disabled={disabled || !selL.length} onClick={doCopyRight}>{L("copyRight")}</button>
+                      <button className="tool" disabled={disabled || !selR.length} onClick={doAddLeft}>{L("addLeft")}</button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+            </div>
+            {pv && (
+              <div className="preview" role="region" aria-label={L("preview")}>
+                <strong>{pv.name}</strong>{" "}
+                <button className="close" onClick={() => setPv(null)} aria-label={L("close")}>×</button>
+                {pv.data.truncated && <p className="muted small">{L("previewTruncated", { shown: pv.data.shown, size: pv.data.size })}</p>}
+                {pv.data.kind === "binary" && <p className="muted small">{L("previewBinary")}</p>}
+                <pre>{pv.data.kind === "text" ? pv.data.text : (pv.data.hex ?? []).join("\n")}</pre>
+              </div>
+            )}
           </section>
         )}
 

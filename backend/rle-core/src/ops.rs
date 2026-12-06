@@ -270,6 +270,106 @@ pub fn repair(src: &Path, out: &Path, l: &Limits, pw: Option<&Secret>) -> Result
     resolved(src, |p| repair_inner(p, out, l, pw))
 }
 
+/// Aperçu d'une entrée : au plus 64 Kio lus, rien d'écrit. Texte UTF-8 si possible, sinon hexdump.
+pub fn preview(path: &Path, entry: &str, max_bytes: usize, pw: Option<&Secret>) -> Result<Value> {
+    let max = max_bytes.clamp(1, 64 * 1024);
+    let (bytes, size) = resolved(path, |p| match detect(p)? {
+        Format::Zip => zip_engine::preview(p, entry, max, pw),
+        Format::SevenZ => sevenz::preview(p, entry, max, pw),
+        Format::Tar | Format::Gzip | Format::Xz => tar_engine::preview(p, entry, max),
+        _ => Err(Error::UnknownFormat),
+    })?;
+    let truncated = size == 0 && bytes.len() == max || size > bytes.len() as u64;
+    // texte : UTF-8 valide (une coupure au milieu d'un caractère final est tolérée), sans NUL
+    let valid = match std::str::from_utf8(&bytes) {
+        Ok(_) => bytes.len(),
+        Err(e) if e.error_len().is_none() => e.valid_up_to(),
+        Err(_) => 0,
+    };
+    if valid > 0 && valid + 3 >= bytes.len() && !bytes.contains(&0) {
+        let text = String::from_utf8_lossy(&bytes[..valid]).into_owned();
+        return Ok(json!({"kind": "text", "text": text, "size": size, "shown": valid, "truncated": truncated}));
+    }
+    if bytes.is_empty() {
+        return Ok(json!({"kind": "text", "text": "", "size": size, "shown": 0, "truncated": false}));
+    }
+    let hex: Vec<String> = bytes
+        .chunks(16)
+        .take(32)
+        .enumerate()
+        .map(|(i, c)| {
+            let h: Vec<String> = c.iter().map(|b| format!("{b:02x}")).collect();
+            let a: String = c.iter().map(|&b| if (0x20..0x7f).contains(&b) { b as char } else { '.' }).collect();
+            format!("{:08x}  {:<47}  {a}", i * 16, h.join(" "))
+        })
+        .collect();
+    Ok(json!({"kind": "binary", "hex": hex, "size": size, "shown": hex.len() * 16, "truncated": true}))
+}
+
+fn copy_tree(src: &Path, dst: &Path, copied: &mut u64, skipped: &mut Vec<(String, String)>) -> Result<()> {
+    let m = std::fs::symlink_metadata(src)?;
+    if m.file_type().is_symlink() {
+        skipped.push((dst.display().to_string(), "lien symbolique ignoré".into()));
+    } else if m.is_dir() {
+        std::fs::create_dir_all(dst)?;
+        for e in std::fs::read_dir(src)? {
+            let e = e?;
+            copy_tree(&e.path(), &dst.join(e.file_name()), copied, skipped)?;
+        }
+    } else {
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(dst) {
+            Ok(mut o) => {
+                std::io::copy(&mut std::fs::File::open(src)?, &mut o)?;
+                *copied += 1;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                skipped.push((dst.display().to_string(), "existe déjà (non écrasé)".into()));
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(())
+}
+
+/// Extrait SEULEMENT les entrées choisies vers `dest` (double panneau). L'archive est d'abord
+/// extraite en sécurité (mêmes limites/refus) dans un dossier temporaire supprimé ensuite, puis la
+/// sélection est copiée sans écraser. Coût : espace temporaire ≈ contenu décompressé.
+pub fn extract_selected(path: &Path, names: &[String], dest: &Path, l: &Limits, pw: Option<&Secret>) -> Result<Value> {
+    if names.is_empty() {
+        return Err(Error::Archive("aucune entrée sélectionnée".into()));
+    }
+    let tmp = tempfile::tempdir()?;
+    let r = extract(path, tmp.path(), l, pw)?;
+    std::fs::create_dir_all(dest)?;
+    let (mut copied, mut skipped) = (0u64, Vec::new());
+    for n in names {
+        let rel = crate::sanitize_entry_path(n.trim_end_matches('/'), l)?;
+        let src = tmp.path().join(&rel);
+        if std::fs::symlink_metadata(&src).is_err() {
+            skipped.push((n.clone(), "absente après extraction sûre (refusée ?)".into()));
+            continue;
+        }
+        let leaf = rel.file_name().ok_or_else(|| Error::Archive("nom invalide".into()))?;
+        copy_tree(&src, &dest.join(leaf), &mut copied, &mut skipped)?;
+    }
+    Ok(json!({"copied": copied, "skipped": skipped, "rejected": r["rejected"]}))
+}
+
+/// Liste un dossier du disque (panneau de droite). Lecture seule, liens non suivis, 5000 entrées max.
+pub fn list_dir(path: &Path) -> Result<Value> {
+    let mut v: Vec<(bool, String, u64)> = Vec::new();
+    for e in std::fs::read_dir(path)?.flatten().take(5000) {
+        let Ok(m) = std::fs::symlink_metadata(e.path()) else { continue };
+        if m.file_type().is_symlink() {
+            continue;
+        }
+        v.push((m.is_dir(), e.file_name().to_string_lossy().into_owned(), if m.is_dir() { 0 } else { m.len() }));
+    }
+    v.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.to_lowercase().cmp(&b.1.to_lowercase())));
+    let entries: Vec<Value> = v.into_iter().map(|(d, n, s)| json!({"name": n, "is_dir": d, "size": s})).collect();
+    Ok(json!({"path": path, "parent": path.parent(), "entries": entries}))
+}
+
 /// Ajoute / supprime des éléments vers une NOUVELLE archive du même format (voir `modify`).
 /// Avec mot de passe : lecture avec ce mot de passe ET sortie chiffrée avec lui (zip, 7z).
 pub fn modify(src: &Path, out: &Path, add: &[PathBuf], remove: &[String], l: &Limits, pw: Option<&Secret>) -> Result<Value> {
@@ -489,5 +589,77 @@ mod tests {
         }
         let after: Vec<_> = fs::read_dir(d.path()).unwrap().flatten().map(|e| e.file_name()).collect();
         assert_eq!(before, after);
+    }
+
+    #[test]
+    fn preview_all_formats_text_binary_truncation_and_errors() {
+        let d = tempfile::tempdir().unwrap();
+        let s = d.path().join("src");
+        fs::create_dir_all(&s).unwrap();
+        fs::write(s.join("note.txt"), "héllo aperçu").unwrap();
+        fs::write(s.join("big.txt"), "x".repeat(200_000)).unwrap();
+        fs::write(s.join("bin.dat"), [0u8, 1, 2, 255, 254, 0, 7]).unwrap();
+        let pw = Secret::new("Pv#1".to_string());
+        for fmt in ["zip", "7z", "tar", "tar.gz", "tar.xz"] {
+            let out = d.path().join(format!("p.{fmt}"));
+            create(&out, std::slice::from_ref(&s), fmt, None).unwrap();
+            let r = preview(&out, "src/note.txt", 4096, None).unwrap();
+            assert_eq!((r["kind"].as_str(), r["text"].as_str()), (Some("text"), Some("héllo aperçu")), "{fmt}");
+            assert_eq!(r["truncated"], false, "{fmt}");
+            let big = preview(&out, "src/big.txt", 1000, None).unwrap();
+            assert_eq!(big["shown"], 1000, "{fmt}");
+            assert_eq!(big["truncated"], true, "{fmt}");
+            let b = preview(&out, "src/bin.dat", 4096, None).unwrap();
+            assert_eq!(b["kind"], "binary", "{fmt}");
+            assert!(b["hex"][0].as_str().unwrap().contains("00 01 02 ff fe"), "{fmt}");
+            assert!(preview(&out, "src/absent.txt", 10, None).is_err(), "{fmt}");
+        }
+        for fmt in ["zip", "7z"] {
+            let out = d.path().join(format!("e.{fmt}"));
+            create(&out, std::slice::from_ref(&s), fmt, Some(&pw)).unwrap();
+            assert_eq!(preview(&out, "src/note.txt", 4096, Some(&pw)).unwrap()["text"], "héllo aperçu", "{fmt}");
+            let bad = Secret::new("faux".to_string());
+            assert!(matches!(preview(&out, "src/note.txt", 4096, Some(&bad)), Err(Error::WrongPassword | Error::PasswordRequired)), "{fmt}");
+        }
+        // aperçu = lecture seule : rien n'est écrit à côté
+        assert!(!d.path().join("src/src").exists());
+    }
+
+    #[test]
+    fn extract_selected_copies_only_chosen_without_overwrite() {
+        let d = tempfile::tempdir().unwrap();
+        let s = d.path().join("src");
+        fs::create_dir_all(s.join("sub")).unwrap();
+        fs::write(s.join("a.txt"), "A").unwrap();
+        fs::write(s.join("b.txt"), "B").unwrap();
+        fs::write(s.join("sub/c.txt"), "C").unwrap();
+        let z = d.path().join("s.zip");
+        create(&z, std::slice::from_ref(&s), "zip", None).unwrap();
+        let dest = d.path().join("dest");
+        let names = vec!["src/a.txt".to_string(), "src/sub/".to_string()];
+        let r = extract_selected(&z, &names, &dest, &Limits::default(), None).unwrap();
+        assert_eq!(r["copied"], 2);
+        assert_eq!(fs::read(dest.join("a.txt")).unwrap(), b"A");
+        assert_eq!(fs::read(dest.join("sub/c.txt")).unwrap(), b"C");
+        assert!(!dest.join("b.txt").exists());
+        // 2e passage : rien d'écrasé
+        fs::write(dest.join("a.txt"), "LOCAL").unwrap();
+        let r2 = extract_selected(&z, &names[..1], &dest, &Limits::default(), None).unwrap();
+        assert_eq!(r2["copied"], 0);
+        assert_eq!(fs::read(dest.join("a.txt")).unwrap(), b"LOCAL");
+        assert!(extract_selected(&z, &["../evil".to_string()], &dest, &Limits::default(), None).is_err());
+        assert!(extract_selected(&z, &[], &dest, &Limits::default(), None).is_err());
+    }
+
+    #[test]
+    fn list_dir_sorts_dirs_first_and_skips_nothing_else() {
+        let d = tempfile::tempdir().unwrap();
+        fs::create_dir(d.path().join("Zdir")).unwrap();
+        fs::write(d.path().join("a.txt"), "12345").unwrap();
+        let r = list_dir(d.path()).unwrap();
+        let e = r["entries"].as_array().unwrap();
+        assert_eq!(e[0]["name"], "Zdir");
+        assert_eq!(e[1]["size"], 5);
+        assert!(list_dir(&d.path().join("absent")).is_err());
     }
 }

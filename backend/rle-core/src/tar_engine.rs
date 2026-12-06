@@ -286,6 +286,30 @@ pub fn create_opts(out: &Path, inputs: &[PathBuf], codec: Codec, level: Option<u
     })
 }
 
+/// Lit au plus `max` octets d'UNE entrée (aperçu), sans rien écrire. (octets, taille déclarée)
+pub fn preview(path: &Path, name: &str, max: usize) -> Result<(Vec<u8>, u64)> {
+    let o = open(path)?;
+    if !o.is_tar {
+        let mut buf = Vec::new();
+        o.reader.take(max as u64).read_to_end(&mut buf)?;
+        return Ok((buf, 0));
+    }
+    let mut ar = Archive::new(o.reader);
+    for e in ar.entries().map_err(terr)? {
+        let mut e = e.map_err(terr)?;
+        if String::from_utf8_lossy(&e.path_bytes()) == name {
+            if e.header().entry_type() != EntryType::Regular {
+                return Err(Error::Archive("seuls les fichiers ont un aperçu".into()));
+            }
+            let size = e.header().size().unwrap_or(0);
+            let mut buf = Vec::new();
+            (&mut e).take(max as u64).read_to_end(&mut buf)?;
+            return Ok((buf, size));
+        }
+    }
+    Err(Error::Archive(format!("entrée introuvable : {name}")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

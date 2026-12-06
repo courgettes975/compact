@@ -75,7 +75,20 @@ enum Cmd {
         runs: u32,
     },
     /// Extrait de façon sûre (aucun écrasement, chemins validés, limites).
-    Extract { file: PathBuf, dest: PathBuf },
+    Extract {
+        file: PathBuf,
+        dest: PathBuf,
+        /// N'extraire que ces entrées (répétable) ; copie sans écraser.
+        #[arg(long = "only")]
+        only: Vec<String>,
+    },
+    /// Aperçu d'une entrée (64 Kio max, rien n'est écrit).
+    Preview {
+        file: PathBuf,
+        entry: String,
+        #[arg(long, default_value_t = 4096)]
+        bytes: usize,
+    },
     /// Teste l'intégrité (CRC) sans rien écrire. Code 1 si défaut.
     Test { file: PathBuf },
     /// Diagnostic sans modification. Code 1 si l'archive n'est pas INTACT.
@@ -228,7 +241,34 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
             });
             0
         }
-        Cmd::Extract { file, dest } => {
+        Cmd::Preview { file, entry, bytes } => {
+            let r = ops::preview(&file, &entry, bytes, pw)?;
+            emit(j, &r, || {
+                if r["kind"] == "text" {
+                    println!("{}", r["text"].as_str().unwrap_or(""));
+                } else {
+                    for l in r["hex"].as_array().into_iter().flatten() {
+                        println!("{}", l.as_str().unwrap_or(""));
+                    }
+                }
+                if r["truncated"] == true {
+                    eprintln!("[aperçu tronqué ; taille totale {}]", r["size"]);
+                }
+            });
+            0
+        }
+        Cmd::Extract { file, dest, only } if !only.is_empty() => {
+            let r = ops::extract_selected(&file, &only, &dest, &lim, pw)?;
+            let skipped = pairs(&r["skipped"]);
+            emit(j, &r, || {
+                println!("{} fichier(s) copié(s)", r["copied"]);
+                for (n, why) in &skipped {
+                    eprintln!("IGNORÉ {n:?} : {why}");
+                }
+            });
+            if skipped.is_empty() { 0 } else { 3 }
+        }
+        Cmd::Extract { file, dest, .. } => {
             let r = ops::extract(&file, &dest, &lim, pw)?;
             let rejected = pairs(&r["rejected"]);
             emit(j, &r, || {

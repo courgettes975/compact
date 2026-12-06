@@ -7,7 +7,7 @@ let dropCb: ((p: string[]) => void) | undefined;
 vi.mock("./api", () => ({
   api: {
     detect: vi.fn(), list: vi.fn(), test: vi.fn(), diagnose: vi.fn(), extract: vi.fn(),
-    create: vi.fn(), repair: vi.fn(), profiles: vi.fn(), createProfile: vi.fn(), bench: vi.fn(), pickArchive: vi.fn(), pickFolder: vi.fn(),
+    create: vi.fn(), repair: vi.fn(), preview: vi.fn(), extractSelected: vi.fn(), listDir: vi.fn(), profiles: vi.fn(), createProfile: vi.fn(), bench: vi.fn(), pickArchive: vi.fn(), pickFolder: vi.fn(),
     pickInputs: vi.fn(), pickSave: vi.fn(), modify: vi.fn(), split: vi.fn(),
     onDrop: vi.fn(async (cb: (p: string[]) => void) => { dropCb = cb; return () => {}; }),
   },
@@ -333,5 +333,44 @@ describe("App", () => {
     expect(within(screen.getByLabelText("Favoris")).getByText("projet.zip")).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Retirer des favoris projet.zip" }));
     expect(JSON.parse(localStorage.getItem("rle.favorites")!)).toEqual([]);
+  });
+
+  it("aperçu : texte affiché, tronqué signalé, binaire en hexadécimal", async () => {
+    openedApp();
+    m.preview.mockResolvedValueOnce({ kind: "text", text: "bonjour", size: 7, shown: 7, truncated: false })
+      .mockResolvedValueOnce({ kind: "binary", hex: ["00000000  00 01 02"], size: 5242880, shown: 16, truncated: true });
+    const u = userEvent.setup();
+    render(<App />);
+    await openArchive(u);
+    await u.click(screen.getByRole("button", { name: "Aperçu a.txt" }));
+    expect(await screen.findByText("bonjour")).toBeInTheDocument();
+    expect(m.preview).toHaveBeenCalledWith("C:\\data\\projet.zip", "a.txt", undefined);
+    expect(screen.queryByRole("button", { name: "Aperçu dossier/" })).toBeNull();
+    await u.click(screen.getByRole("button", { name: "Aperçu dossier/b.bin" }));
+    expect(await screen.findByText("Fichier binaire (hexadécimal)")).toBeInTheDocument();
+    expect(screen.getByText(/Aperçu tronqué \(16 sur 5242880 octets\)/)).toBeInTheDocument();
+  });
+
+  it("double panneau : copie de la sélection vers le dossier de droite, ajout depuis la droite", async () => {
+    openedApp();
+    m.pickFolder.mockResolvedValue("C:\\out");
+    m.listDir.mockResolvedValue({ path: "C:\\out", parent: "C:\\", entries: [{ name: "n.txt", is_dir: false, size: 3 }] });
+    m.extractSelected.mockResolvedValue({ copied: 1, skipped: [], rejected: [] });
+    m.pickSave.mockResolvedValue("C:\\data\\projet-modified.zip");
+    m.modify.mockResolvedValue({ format: "zip", added: 1, removed: 0, verified: true });
+    const u = userEvent.setup();
+    render(<App />);
+    await openArchive(u);
+    await u.click(screen.getByRole("button", { name: "Double panneau" }));
+    await u.click(screen.getByRole("button", { name: "Choisir un dossier…" }));
+    await screen.findByText("C:\\out");
+    expect(screen.getByRole("button", { name: "Copier la sélection → ici" })).toBeDisabled();
+    await u.click(screen.getByRole("checkbox", { name: "Sélectionner a.txt" }));
+    await u.click(screen.getByRole("button", { name: "Copier la sélection → ici" }));
+    await waitFor(() => expect(m.extractSelected).toHaveBeenCalledWith("C:\\data\\projet.zip", ["a.txt"], "C:\\out", undefined));
+    expect(await screen.findByText(/1 fichier\(s\) copié\(s\)/)).toBeInTheDocument();
+    await u.click(screen.getByRole("checkbox", { name: "Sélectionner n.txt (Double panneau)" }));
+    await u.click(screen.getByRole("button", { name: "← Ajouter la sélection à l'archive" }));
+    await waitFor(() => expect(m.modify).toHaveBeenCalledWith("C:\\data\\projet.zip", "C:\\data\\projet-modified.zip", ["C:\\out\\n.txt"], [], undefined));
   });
 });

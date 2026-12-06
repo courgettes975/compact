@@ -254,6 +254,32 @@ pub fn test(path: &Path, limits: &Limits, pw: Option<&Secret>) -> Result<TestRep
     Ok(rep)
 }
 
+/// Lit au plus `max` octets d'UNE entrée (aperçu). Rien n'est écrit sur le disque.
+/// Renvoie (octets lus, taille totale déclarée).
+pub fn preview(path: &Path, name: &str, max: usize, pw: Option<&Secret>) -> Result<(Vec<u8>, u64)> {
+    let pwb = non_empty(pw).map(|p| p.expose().as_bytes());
+    let mut ar = ZipArchive::new(File::open(path)?).map_err(zerr)?;
+    let mut idx = None;
+    for i in 0..ar.len() {
+        let f = ar.by_index_raw(i).map_err(zerr)?;
+        if f.name().map_err(zerr)?.as_ref() == name {
+            if idx.is_some() {
+                return Err(Error::Archive("entrée ambiguë (nom en double)".into()));
+            }
+            idx = Some(i);
+        }
+    }
+    let i = idx.ok_or_else(|| Error::Archive(format!("entrée introuvable : {name}")))?;
+    let f = ar.by_index_with_options(i, ZipReadOptions::new().password(pwb)).map_err(zerr)?;
+    if f.is_dir() {
+        return Err(Error::Archive("un dossier n'a pas d'aperçu".into()));
+    }
+    let size = f.size();
+    let mut buf = Vec::new();
+    f.take(max as u64).read_to_end(&mut buf)?;
+    Ok((buf, size))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

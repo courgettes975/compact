@@ -62,6 +62,21 @@ async fn create_archive(out: String, inputs: Vec<String>, format: String, passwo
 }
 
 #[tauri::command]
+async fn preview_entry(path: String, entry: String, password: Option<String>) -> Result<Value, String> {
+    blocking(move || ops::preview(&PathBuf::from(path), &entry, 16 * 1024, secret(password).as_ref())).await
+}
+
+#[tauri::command]
+async fn extract_selected(path: String, names: Vec<String>, dest: String, password: Option<String>) -> Result<Value, String> {
+    blocking(move || ops::extract_selected(&PathBuf::from(path), &names, &PathBuf::from(dest), &Limits::default(), secret(password).as_ref())).await
+}
+
+#[tauri::command]
+async fn list_dir(path: String) -> Result<Value, String> {
+    blocking(move || ops::list_dir(&PathBuf::from(path))).await
+}
+
+#[tauri::command]
 fn list_profiles() -> Value {
     serde_json::to_value(rle_core::profile::builtin()).unwrap_or(Value::Null)
 }
@@ -116,6 +131,9 @@ pub fn run() {
             extract_archive,
             create_archive,
             list_profiles,
+            preview_entry,
+            extract_selected,
+            list_dir,
             create_profile_archive,
             bench_inputs,
             repair_archive,

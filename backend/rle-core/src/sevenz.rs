@@ -450,6 +450,32 @@ pub fn repair(src: &Path, dst: &Path, limits: &Limits, pw: Option<&Secret>) -> R
     Ok(SevenZRepair { written: total as usize, skipped, output_verified: verified, overall })
 }
 
+/// Lit au plus `max` octets d'UNE entrée (aperçu), sans rien écrire. (octets, taille déclarée)
+pub fn preview(path: &Path, name: &str, max: usize, pw: Option<&Secret>) -> Result<(Vec<u8>, u64)> {
+    let mut rd = ArchiveReader::open(path, pwd(pw)).map_err(e7)?;
+    let mut found: Option<(Vec<u8>, u64)> = None;
+    let res = rd.for_each_entries(|entry, r| {
+        if entry.name() != name {
+            // flux suivant du bloc solide : il faut le consommer pour rester synchronisé
+            if !entry.is_directory() {
+                io::copy(r, &mut io::sink())?;
+            }
+            return Ok(true);
+        }
+        if entry.is_directory() {
+            return Ok(false);
+        }
+        let mut buf = Vec::new();
+        r.take(max as u64).read_to_end(&mut buf)?;
+        found = Some((buf, entry.size()));
+        Ok(false)
+    });
+    if found.is_none() {
+        res.map_err(e7)?;
+    }
+    found.ok_or_else(|| Error::Archive(format!("fichier introuvable : {name}")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

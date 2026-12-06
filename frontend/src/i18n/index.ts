@@ -29,6 +29,9 @@ const dict = {
     profile: "Profil", profileNone: "Aucun (format manuel)", profileSecureHint: "Ce profil exige un mot de passe.",
     compare: "Comparer les algorithmes", opBench: "Comparaison", benchTitle: "Comparaison sur {bytes} octets (durées propres à cette machine)",
     favorite: "Favori", unfavorite: "Retirer des favoris", favorites: "Favoris", noFavorites: "Aucun favori.",
+    preview: "Aperçu", opPreview: "Aperçu", dualPane: "Double panneau", pickDir: "Choisir un dossier…", parentDir: "Dossier parent",
+    copyRight: "Copier la sélection → ici", addLeft: "← Ajouter la sélection à l'archive", select: "Sélectionner", noDir: "Aucun dossier choisi.",
+    okCopied: "{n} fichier(s) copié(s)", previewTruncated: "Aperçu tronqué ({shown} sur {size} octets)", previewBinary: "Fichier binaire (hexadécimal)",
     pwMemory: "Le mot de passe reste en mémoire le temps de la session et n'est jamais enregistré.",
   },
   en: {
@@ -59,6 +62,9 @@ const dict = {
     profile: "Profile", profileNone: "None (manual format)", profileSecureHint: "This profile requires a password.",
     compare: "Compare algorithms", opBench: "Comparison", benchTitle: "Comparison on {bytes} bytes (timings specific to this machine)",
     favorite: "Favorite", unfavorite: "Remove from favorites", favorites: "Favorites", noFavorites: "No favorites.",
+    preview: "Preview", opPreview: "Preview", dualPane: "Dual pane", pickDir: "Choose a folder…", parentDir: "Parent folder",
+    copyRight: "Copy selection → here", addLeft: "← Add selection to archive", select: "Select", noDir: "No folder chosen.",
+    okCopied: "{n} file(s) copied", previewTruncated: "Preview truncated ({shown} of {size} bytes)", previewBinary: "Binary file (hex)",
     pwMemory: "The password stays in memory for this session only and is never saved.",
   },
 } as const;
