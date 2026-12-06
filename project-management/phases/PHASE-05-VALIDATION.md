@@ -10,7 +10,6 @@ Statut : EN VALIDATION — réparation 7z, volumes .001, ajout/suppression livr�
 - **Matrice (hors RAR)** : moteur **45 PASS / 10 NOT RUN / 0 FAIL** (avant : 38/17/0). Nouveaux PASS mesurés : ZIP-011, ZIP-012, 7Z-011, 7Z-012, 7Z-017, 7Z-018, 7Z-019. pytest 55/55.
 
 - **Ajout / suppression** (`modify`, CLI `rle modify --add --remove`, GUI : « Ajouter à l'archive », « Supprimer » par ligne) : reconstruction par extraction sûre → modification → NOUVELLE archive du même format (zip, 7z, tar, tar.gz, tar.xz) → test ; refus si destination existante, doublon, élément absent, chemin `..`, entrées refusées à l'extraction, archive vide. Original octet pour octet inchangé (testé). Mesuré : 7-Zip déclare « Everything is Ok » sur les sorties zip, 7z, tar.gz. Tests Rust 33/33, UI 24/24.
-le modify --add --remove, GUI : « Ajouter à l'archive », « Supprimer » par ligne) : reconstruction par extraction sûre → modification → NOUVELLE archive du même format (zip, 7z, tar, tar.gz, tar.xz) → test ; refus si destination existante, doublon, élément absent, chemin `..`, entrées refusées à l'extraction, archive vide. Original octet pour octet inchangé (testé). Mesuré : 7-Zip déclare « Everything is Ok » sur les sorties zip, 7z, tar.gz. Tests Rust 33/33, UI 24/24.
 - **GUI** : découpage en volumes (Mio par volume) ajouté.
 
 ## NOT RUN restants (non implémentés)
