@@ -12,7 +12,7 @@
 | 08 | Intégration Windows | | EN VALIDATION (NSIS utilisateur, portable, menu contextuel classique ; non signé) |
 | 09 | Compatibilité macOS | PHASE-09-VALIDATION.md | EN VALIDATION (CI macOS Intel+ARM vert ; non testé sur Mac réel) |
 | 10 | Compatibilité Debian | 0.9 — PHASE-10-VALIDATION.md | EN VALIDATION (Docker + CI Debian 12/13 verts ; GUI non observée) |
-| 11 | Audit et validation finale | | NON COMMENCÉE |
+| 11 | Audit et validation finale | 1.0 candidat 0.9.0 — PHASE-11-VALIDATION.md | EN VALIDATION (audit, QA, 75 scénarios, benchmarks faits ; 1.0 non déclarée : non signé, GUI Mac/Debian non observée) |
 | 12 | Packaging et déploiement | 1.0 | NON COMMENCÉE |
 
 Aucune phase n'est validée sans preuve de test.

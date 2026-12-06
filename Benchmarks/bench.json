@@ -1,0 +1,346 @@
+{
+ "machine": {
+  "os": "Windows-11-10.0.26300-SP0",
+  "cpu": "Intel64 Family 6 Model 191 Stepping 2, GenuineIntel",
+  "cores": 16
+ },
+ "runs": 3,
+ "sets": [
+  {
+   "name": "texte (sources Rust)",
+   "input_bytes": 40094649,
+   "rle": [
+    {
+     "bytes": 10078124,
+     "error": null,
+     "format": "zip",
+     "level": 1,
+     "max_ms": 16968.8741,
+     "median_ms": 791.7927,
+     "min_ms": 742.0396999999999,
+     "ratio": 0.251358329636456,
+     "runs": 3,
+     "verified": true
+    },
+    {
+     "bytes": 6730424,
+     "error": null,
+     "format": "zip",
+     "level": 6,
+     "max_ms": 1208.3878000000002,
+     "median_ms": 1099.3327,
+     "min_ms": 1021.9589,
+     "ratio": 0.1678633974324105,
+     "runs": 3,
+     "verified": true
+    },
+    {
+     "bytes": 6612681,
+     "error": null,
+     "format": "zip",
+     "level": 9,
+     "max_ms": 2072.8430000000003,
+     "median_ms": 1658.4854,
+     "min_ms": 1502.5065,
+     "ratio": 0.16492677115093338,
+     "runs": 3,
+     "verified": true
+    },
+    {
+     "bytes": 6282199,
+     "error": null,
+     "format": "7z",
+     "level": 1,
+     "max_ms": 3637.7383,
+     "median_ms": 3298.4467,
+     "min_ms": 3156.2783,
+     "ratio": 0.15668422487000697,
+     "runs": 3,
+     "verified": true
+    },
+    {
+     "bytes": 5566632,
+     "error": null,
+     "format": "7z",
+     "level": 6,
+     "max_ms": 14683.494200000001,
+     "median_ms": 14275.4373,
+     "min_ms": 14015.4069,
+     "ratio": 0.13883727975770532,
+     "runs": 3,
+     "verified": true
+    },
+    {
+     "bytes": 6225101,
+     "error": null,
+     "format": "tar.gz",
+     "level": 6,
+     "max_ms": 1336.9417,
+     "median_ms": 1296.9916,
+     "min_ms": 1206.2087,
+     "ratio": 0.15526014456442805,
+     "runs": 3,
+     "verified": true
+    },
+    {
+     "bytes": 2264852,
+     "error": null,
+     "format": "tar.xz",
+     "level": 6,
+     "max_ms": 12043.296,
+     "median_ms": 12022.4502,
+     "min_ms": 11932.1719,
+     "ratio": 0.05648763753986224,
+     "runs": 3,
+     "verified": true
+    }
+   ],
+   "sevenzip": [
+    {
+     "label": "7z mx1",
+     "median_ms": 422.82669999985956,
+     "size": 5394713
+    },
+    {
+     "label": "7z mx6",
+     "median_ms": 5215.991999983089,
+     "size": 2309578
+    },
+    {
+     "label": "zip mx1",
+     "median_ms": 348.7438000156544,
+     "size": 7030795
+    },
+    {
+     "label": "zip mx6",
+     "median_ms": 694.877899979474,
+     "size": 6453836
+    }
+   ]
+  },
+  {
+   "name": "mixte (binaires + JS + PNG)",
+   "input_bytes": 21240838,
+   "rle": [
+    {
+     "bytes": 11132549,
+     "error": null,
+     "format": "zip",
+     "level": 1,
+     "max_ms": 2021.1815,
+     "median_ms": 154.8727,
+     "min_ms": 153.91910000000001,
+     "ratio": 0.5241106306634418,
+     "runs": 3,
+     "verified": true
+    },
+    {
+     "bytes": 9253661,
+     "error": null,
+     "format": "zip",
+     "level": 6,
+     "max_ms": 357.2725,
+     "median_ms": 328.91749999999996,
+     "min_ms": 313.5301,
+     "ratio": 0.4356542336041544,
+     "runs": 3,
+     "verified": true
+    },
+    {
+     "bytes": 8985250,
+     "error": null,
+     "format": "zip",
+     "level": 9,
+     "max_ms": 695.3864,
+     "median_ms": 674.3725000000001,
+     "min_ms": 648.8376000000001,
+     "ratio": 0.4230176794343048,
+     "runs": 3,
+     "verified": true
+    },
+    {
+     "bytes": 7937977,
+     "error": null,
+     "format": "7z",
+     "level": 1,
+     "max_ms": 2049.1096,
+     "median_ms": 1906.7741,
+     "min_ms": 1828.3117,
+     "ratio": 0.37371298627671845,
+     "runs": 3,
+     "verified": true
+    },
+    {
+     "bytes": 7413404,
+     "error": null,
+     "format": "7z",
+     "level": 6,
+     "max_ms": 7209.362300000001,
+     "median_ms": 7167.207399999999,
+     "min_ms": 7145.5921,
+     "ratio": 0.34901655010033034,
+     "runs": 3,
+     "verified": true
+    },
+    {
+     "bytes": 9232860,
+     "error": null,
+     "format": "tar.gz",
+     "level": 6,
+     "max_ms": 445.9149,
+     "median_ms": 366.8688,
+     "min_ms": 355.8211,
+     "ratio": 0.43467494079094243,
+     "runs": 3,
+     "verified": true
+    },
+    {
+     "bytes": 6820292,
+     "error": null,
+     "format": "tar.xz",
+     "level": 6,
+     "max_ms": 7879.0332,
+     "median_ms": 7711.5402,
+     "min_ms": 7523.0885,
+     "ratio": 0.32109335799274963,
+     "runs": 3,
+     "verified": true
+    }
+   ],
+   "sevenzip": [
+    {
+     "label": "7z mx1",
+     "median_ms": 270.37290000589564,
+     "size": 7675359
+    },
+    {
+     "label": "7z mx6",
+     "median_ms": 2304.8758000077214,
+     "size": 6545880
+    },
+    {
+     "label": "zip mx1",
+     "median_ms": 241.0721000051126,
+     "size": 9180250
+    },
+    {
+     "label": "zip mx6",
+     "median_ms": 943.3327000006102,
+     "size": 8864089
+    }
+   ]
+  },
+  {
+   "name": "incompressible (aléatoire)",
+   "input_bytes": 40000000,
+   "rle": [
+    {
+     "bytes": 42187292,
+     "error": null,
+     "format": "zip",
+     "level": 1,
+     "max_ms": 443.8778,
+     "median_ms": 399.4864,
+     "min_ms": 399.3625,
+     "ratio": 1.0546823,
+     "runs": 3,
+     "verified": true
+    },
+    {
+     "bytes": 40012770,
+     "error": null,
+     "format": "zip",
+     "level": 6,
+     "max_ms": 805.1760999999999,
+     "median_ms": 694.8866,
+     "min_ms": 686.4544999999999,
+     "ratio": 1.00031925,
+     "runs": 3,
+     "verified": true
+    },
+    {
+     "bytes": 40012730,
+     "error": null,
+     "format": "zip",
+     "level": 9,
+     "max_ms": 902.7957,
+     "median_ms": 846.2341,
+     "min_ms": 821.2941000000001,
+     "ratio": 1.00031825,
+     "runs": 3,
+     "verified": true
+    },
+    {
+     "bytes": 40002066,
+     "error": null,
+     "format": "7z",
+     "level": 1,
+     "max_ms": 10603.528900000001,
+     "median_ms": 10575.4527,
+     "min_ms": 10462.526600000001,
+     "ratio": 1.00005165,
+     "runs": 3,
+     "verified": true
+    },
+    {
+     "bytes": 40002066,
+     "error": null,
+     "format": "7z",
+     "level": 6,
+     "max_ms": 13732.285600000001,
+     "median_ms": 13548.0068,
+     "min_ms": 13479.768,
+     "ratio": 1.00005165,
+     "runs": 3,
+     "verified": true
+    },
+    {
+     "bytes": 40012814,
+     "error": null,
+     "format": "tar.gz",
+     "level": 6,
+     "max_ms": 802.6988,
+     "median_ms": 760.7808,
+     "min_ms": 729.1298,
+     "ratio": 1.00032035,
+     "runs": 3,
+     "verified": true
+    },
+    {
+     "bytes": 40005772,
+     "error": null,
+     "format": "tar.xz",
+     "level": 6,
+     "max_ms": 16883.3356,
+     "median_ms": 16853.895,
+     "min_ms": 16376.7015,
+     "ratio": 1.0001443,
+     "runs": 3,
+     "verified": true
+    }
+   ],
+   "sevenzip": [
+    {
+     "label": "7z mx1",
+     "median_ms": 685.540000005858,
+     "size": 40002721
+    },
+    {
+     "label": "7z mx6",
+     "median_ms": 2175.01840001205,
+     "size": 40002679
+    },
+    {
+     "label": "zip mx1",
+     "median_ms": 245.21019999519922,
+     "size": 40000518
+    },
+    {
+     "label": "zip mx6",
+     "median_ms": 276.66170001612045,
+     "size": 40000518
+    }
+   ]
+  }
+ ]
+}

@@ -3,7 +3,7 @@
   Construit la version portable : dossier + zip (exe GUI, rle.exe, scripts, LISEZMOI) et son SHA-256.
   Prerequis : build release deja fait (cargo build --release dans backend ; tauri build --no-bundle dans frontend).
 #>
-param([string]$Version = '0.0.1', [string]$Out = (Join-Path $PSScriptRoot '..\..\dist'))
+param([string]$Version = '0.9.0', [string]$Out = (Join-Path $PSScriptRoot '..\..\dist'))
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 $gui = Join-Path $root 'frontend\src-tauri\target\release\rle-archive-app.exe'
