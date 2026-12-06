@@ -1,0 +1,18 @@
+# Roadmap RLE Archive
+
+| Phase | Intitulé | Jalon | Statut |
+|---|---|---|---|
+| 01 | Audit et recherche GitHub | | EN COURS (audit env. fait ; GitHub/licences à faire) |
+| 02 | Architecture et fondations | | EN VALIDATION |
+| 03 | Moteur compression/réparation initial | | NON COMMENCÉE |
+| 04 | Interface graphique MVP | 0.1 | NON COMMENCÉE |
+| 05 | Gestion et réparation avancées | | NON COMMENCÉE |
+| 06 | Chiffrement et sécurité | 0.5 | NON COMMENCÉE |
+| 07 | Fonctions avancées | | NON COMMENCÉE |
+| 08 | Intégration Windows | | NON COMMENCÉE |
+| 09 | Compatibilité macOS | | NON COMMENCÉE |
+| 10 | Compatibilité Debian | 0.9 | NON COMMENCÉE |
+| 11 | Audit et validation finale | | NON COMMENCÉE |
+| 12 | Packaging et déploiement | 1.0 | NON COMMENCÉE |
+
+Aucune phase n'est validée sans preuve de test.

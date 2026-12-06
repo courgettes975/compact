@@ -1,0 +1,15 @@
+use thiserror::Error;
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Debug, Error)]
+pub enum Error {
+    #[error("erreur d'E/S : {0}")]
+    Io(#[from] std::io::Error),
+    #[error("chemin d'entrée dangereux ({reason}) : {path:?}")]
+    UnsafePath { path: String, reason: &'static str },
+    #[error("limite dépassée : {0}")]
+    LimitExceeded(&'static str),
+    #[error("format non reconnu")]
+    UnknownFormat,
+}

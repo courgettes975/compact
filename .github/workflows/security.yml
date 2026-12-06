@@ -1,0 +1,14 @@
+name: security
+on:
+  push:
+  schedule: [{ cron: "0 4 * * 1" }]
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo install cargo-audit cargo-deny --locked
+      - run: cargo generate-lockfile && cargo audit
+        working-directory: backend
+      - uses: gitleaks/gitleaks-action@v2
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }

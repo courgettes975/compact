@@ -1,0 +1,332 @@
+[
+ {
+  "id": "ZIP-001",
+  "title": "ZIP sain",
+  "fixture": "PASS",
+  "detail": "7z t rc=0; hashes ok 3/3"
+ },
+ {
+  "id": "ZIP-002",
+  "title": "Répertoire central supprimé",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "ZIP-003",
+  "title": "Répertoire central corrompu",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "ZIP-004",
+  "title": "Archive tronquée",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "ZIP-005",
+  "title": "CRC incorrect",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "ZIP-006",
+  "title": "Fichier corrompu parmi dix",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue); fichiers intacts extraits 9 (min 9)"
+ },
+ {
+  "id": "ZIP-007",
+  "title": "ZIP64 sain (champs ZIP64 locaux forcés)",
+  "fixture": "PASS",
+  "detail": "7z t rc=0; hashes ok 3/3"
+ },
+ {
+  "id": "ZIP-008",
+  "title": "ZIP64 corrompu (données ; EOCD64 non couvert)",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "ZIP-009",
+  "title": "ZIP chiffré AES-256",
+  "fixture": "PASS",
+  "detail": "7z t rc=0; hashes ok 3/3"
+ },
+ {
+  "id": "ZIP-010",
+  "title": "Mot de passe incorrect",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "ZIP-011",
+  "title": "Multivolume complet",
+  "fixture": "PASS",
+  "detail": "7z t rc=0; hashes ok 3/3"
+ },
+ {
+  "id": "ZIP-012",
+  "title": "Volume manquant",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "ZIP-013",
+  "title": "Fichier vide",
+  "fixture": "PASS",
+  "detail": "7z t rc=0; hashes ok 2/2"
+ },
+ {
+  "id": "ZIP-014",
+  "title": "Noms Unicode",
+  "fixture": "PASS",
+  "detail": "7z t rc=0; hashes ok 3/3"
+ },
+ {
+  "id": "ZIP-015",
+  "title": "Traversée de répertoires (fixture hostile)",
+  "fixture": "PASS",
+  "detail": "7z t rc=0 (structure valide attendue)"
+ },
+ {
+  "id": "ZIP-016",
+  "title": "Zip bomb (64 Mo de zéros)",
+  "fixture": "PASS",
+  "detail": "7z t rc=0 (structure valide attendue)"
+ },
+ {
+  "id": "ZIP-017",
+  "title": "En-tête local corrompu",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "ZIP-018",
+  "title": "Entrées dupliquées",
+  "fixture": "PASS",
+  "detail": "7z t rc=0 (structure valide attendue)"
+ },
+ {
+  "id": "ZIP-019",
+  "title": "Archive reconstruite (fixture : répertoire central supprimé)",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "ZIP-020",
+  "title": "Réparation impossible (données aléatoires)",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "7Z-001",
+  "title": "Archive saine",
+  "fixture": "PASS",
+  "detail": "7z t rc=0; hashes ok 3/3"
+ },
+ {
+  "id": "7Z-002",
+  "title": "En-tête initial corrompu",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "7Z-003",
+  "title": "En-tête suivant corrompu",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "7Z-004",
+  "title": "CRC incorrect (solide, bloc de données)",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "7Z-005",
+  "title": "Non solide corrompu",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "7Z-006",
+  "title": "Solide corrompu",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "7Z-007",
+  "title": "Archive tronquée",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "7Z-008",
+  "title": "Archive chiffrée (AES-256)",
+  "fixture": "PASS",
+  "detail": "7z t rc=0; hashes ok 3/3"
+ },
+ {
+  "id": "7Z-009",
+  "title": "Mot de passe incorrect",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "7Z-010",
+  "title": "En-tête chiffré endommagé",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "7Z-011",
+  "title": "Multivolume complet",
+  "fixture": "PASS",
+  "detail": "7z t rc=0; hashes ok 3/3"
+ },
+ {
+  "id": "7Z-012",
+  "title": "Volume manquant",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "7Z-013",
+  "title": "Fichier vide",
+  "fixture": "PASS",
+  "detail": "7z t rc=0; hashes ok 2/2"
+ },
+ {
+  "id": "7Z-014",
+  "title": "Noms Unicode",
+  "fixture": "PASS",
+  "detail": "7z t rc=0; hashes ok 3/3"
+ },
+ {
+  "id": "7Z-015",
+  "title": "Archive imbriquée",
+  "fixture": "PASS",
+  "detail": "7z t rc=0; hashes ok 1/1"
+ },
+ {
+  "id": "7Z-016",
+  "title": "Métadonnées irrécupérables (en-tête suivant mis à zéro)",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "7Z-017",
+  "title": "Flux indépendant intact (non solide, 1 fichier corrompu)",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue); fichiers intacts extraits 2 (min 2)"
+ },
+ {
+  "id": "7Z-018",
+  "title": "Fichier partiellement décodé (solide copie, dernier corrompu)",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue); fichiers intacts extraits 2 (min 2)"
+ },
+ {
+  "id": "7Z-019",
+  "title": "Nouvelle archive vérifiable (fixture saine)",
+  "fixture": "PASS",
+  "detail": "7z t rc=0; hashes ok 3/3"
+ },
+ {
+  "id": "7Z-020",
+  "title": "Données irrécupérables (aléatoires)",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "SEC-001",
+  "title": "Traversée de répertoires",
+  "fixture": "PASS",
+  "detail": "7z t rc=0 (structure valide attendue)"
+ },
+ {
+  "id": "SEC-002",
+  "title": "Chemin absolu",
+  "fixture": "PASS",
+  "detail": "7z t rc=0 (structure valide attendue)"
+ },
+ {
+  "id": "SEC-003",
+  "title": "Lien symbolique malveillant",
+  "fixture": "PASS",
+  "detail": "7z t rc=0 (structure valide attendue)"
+ },
+ {
+  "id": "SEC-004",
+  "title": "Zip bomb",
+  "fixture": "PASS",
+  "detail": "7z t rc=0 (structure valide attendue)"
+ },
+ {
+  "id": "SEC-005",
+  "title": "Nombre excessif de fichiers (20 000)",
+  "fixture": "PASS",
+  "detail": "7z t rc=0 (structure valide attendue)"
+ },
+ {
+  "id": "SEC-006",
+  "title": "Profondeur excessive (200 niveaux)",
+  "fixture": "PASS",
+  "detail": "7z t rc=0 (structure valide attendue)"
+ },
+ {
+  "id": "SEC-007",
+  "title": "Archive malformée",
+  "fixture": "PASS",
+  "detail": "7z t rc=2 (erreur attendue)"
+ },
+ {
+  "id": "SEC-008",
+  "title": "Secret dans les journaux",
+  "fixture": "N/A",
+  "detail": "pas de fixture archive (comportement moteur)"
+ },
+ {
+  "id": "SEC-009",
+  "title": "Annulation",
+  "fixture": "N/A",
+  "detail": "pas de fixture archive (comportement moteur)"
+ },
+ {
+  "id": "SEC-010",
+  "title": "Espace disque insuffisant",
+  "fixture": "N/A",
+  "detail": "pas de fixture archive (comportement moteur)"
+ },
+ {
+  "id": "SEC-011",
+  "title": "Collision de noms (casse)",
+  "fixture": "PASS",
+  "detail": "7z t rc=0 (structure valide attendue)"
+ },
+ {
+  "id": "SEC-012",
+  "title": "Fichiers temporaires",
+  "fixture": "N/A",
+  "detail": "pas de fixture archive (comportement moteur)"
+ },
+ {
+  "id": "SEC-013",
+  "title": "Interruption",
+  "fixture": "N/A",
+  "detail": "pas de fixture archive (comportement moteur)"
+ },
+ {
+  "id": "SEC-014",
+  "title": "Opérations concurrentes",
+  "fixture": "N/A",
+  "detail": "pas de fixture archive (comportement moteur)"
+ },
+ {
+  "id": "SEC-015",
+  "title": "Préservation de l'original (oracle ne modifie pas)",
+  "fixture": "PASS",
+  "detail": "7z t rc=0; hashes ok 3/3; original inchangé"
+ }
+]

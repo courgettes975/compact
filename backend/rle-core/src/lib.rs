@@ -1,0 +1,15 @@
+//! rle-core : fondations du moteur RLE Archive (sans interface graphique).
+//!
+//! Phase 02 : erreurs, détection de format par signature, limites de sécurité
+//! et validation des chemins d'entrées (Zip Slip). Les moteurs de compression
+//! et de réparation arrivent en Phase 03.
+
+pub mod error;
+pub mod format;
+pub mod limits;
+pub mod path;
+
+pub use error::{Error, Result};
+pub use format::{detect, detect_bytes, Format};
+pub use limits::Limits;
+pub use path::{safe_join, sanitize_entry_path};

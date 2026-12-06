@@ -1,0 +1,7 @@
+target/
+node_modules/
+dist/
+Reports/work/
+__pycache__/
+.pytest_cache/
+*.log
