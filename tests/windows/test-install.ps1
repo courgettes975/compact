@@ -64,4 +64,6 @@ Check 'entree * retiree' (-not (Test-Path -LiteralPath 'HKCU:\Software\Classes\*
 Check 'entree dossier retiree' (-not (Test-Path -LiteralPath 'HKCU:\Software\Classes\Directory\shell\Compact.Compress'))
 Check 'entree de desinstallation retiree' (@(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -like 'Compact*').Count -eq 0)
 Remove-Item $w -Recurse -Force -ErrorAction SilentlyContinue
+# L'installateur memorise le dossier d'installation (HKCU\Software\compact) : on l'efface pour ne pas piéger une vraie installation ulterieure dans le dossier de test.
+Remove-Item 'HKCU:\Software\compact' -Recurse -Force -ErrorAction SilentlyContinue
 "$fail echec(s)"; exit ([int]($fail -gt 0))
