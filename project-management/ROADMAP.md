@@ -10,8 +10,8 @@
 | 06 | Chiffrement et sécurité | 0.5 | EN VALIDATION (AES-256 zip/7z, mot de passe sans fuite) |
 | 07 | Fonctions avancées | | EN VALIDATION (profils, smart, benchmark, favoris, aperçu, double panneau ; file/annulation de tâches NON faites) |
 | 08 | Intégration Windows | | EN VALIDATION (NSIS utilisateur, portable, menu contextuel classique ; non signé) |
-| 09 | Compatibilité macOS | PHASE-09-VALIDATION.md | PRÉPARÉ, NON VALIDÉ (non compilé sur macOS) |
-| 10 | Compatibilité Debian | 0.9 — PHASE-10-VALIDATION.md | EN VALIDATION (Docker Debian 12/13 ; GUI non observée) |
+| 09 | Compatibilité macOS | PHASE-09-VALIDATION.md | EN VALIDATION (CI macOS Intel+ARM vert ; non testé sur Mac réel) |
+| 10 | Compatibilité Debian | 0.9 — PHASE-10-VALIDATION.md | EN VALIDATION (Docker + CI Debian 12/13 verts ; GUI non observée) |
 | 11 | Audit et validation finale | | NON COMMENCÉE |
 | 12 | Packaging et déploiement | 1.0 | NON COMMENCÉE |
 

@@ -1,7 +1,11 @@
 # PHASE-09 — Compatibilité macOS (Intel + Apple Silicon)
 
-Statut : **PRÉPARÉ, NON VALIDÉ** — aucun Mac, aucun runner macOS, aucun compilateur C croisé disponibles ici.
-Rien de ce qui suit n'a été compilé ni exécuté sur macOS. Ne pas déclarer « compatible macOS ».
+Statut : **EN VALIDATION — CI vert sur runners GitHub macOS** (Intel `macos-15-intel`, Apple Silicon `macos-latest`) ; aucun test sur un vrai Mac, aucune observation de la GUI.
+
+## Résultat CI (run 47662849381 puis 47663477715, dépôt public courgettes975/rle-archive)
+- Le premier run a échoué *uniquement* à cause d'une erreur de mon workflow (ordre des arguments de `rle create`), après `cargo test` réussi sur les 2 architectures. Corrigé ; second run : **success** sur Intel et Apple Silicon : `cargo test`, CLI release, fumée create/test/extract, tests UI, `tauri build` (.app + .dmg non signés, artefacts `rle-archive-macos-intel` / `-apple-silicon`).
+- Donc le bloc `cfg(target_os = "macos")` de `lib.rs` **compile** sur les deux architectures (build Tauri). Son comportement (`RunEvent::Opened`) reste **non testé**.
+- Auparavant (local Windows) : non compilable (pas de `cc`/SDK).
 
 ## Réalisé (et ce qui l'a prouvé)
 - **Audit de portabilité du code** (lecture + recherche) : aucun `cfg(windows)`, aucun chemin Windows en dur dans `rle-core` / `rle-cli` ; `sanitize_entry_path` traite déjà `\` et `C:` comme hostiles sur toutes les plateformes ; liens symboliques lus par `symlink_metadata` (jamais suivis). Les seuls `.exe` étaient dans `tauri.conf.json` → déplacés.
@@ -16,7 +20,7 @@ Rien de ce qui suit n'a été compilé ni exécuté sur macOS. Ne pas déclarer 
 `cargo check --target aarch64-apple-darwin` : **échoue ici** — `liblzma-sys` (via `xz`/7z) et `objc2-exception-helper` (Tauri) compilent du C et il n'y a ni `cc`/`clang` ni SDK macOS (non redistribuable hors Mac). Le bloc macOS de `lib.rs` n'a donc jamais été vu par un compilateur.
 
 ## Non fait / à faire sur un vrai Mac ou le CI
-- Compiler et tester (`cargo test`, `tauri build`) sur Intel **et** Apple Silicon ; lancer le `.app`.
+- Lancer le `.app`/`.dmg` sur un vrai Mac (le CI ne fait que construire).
 - Vérifier le bloc `RunEvent::Opened` (double-clic .zip, « Ouvrir avec », fichier déposé sur l'icône du Dock, appli déjà ouverte).
 - Binaire *universal* (`universal-apple-darwin`) : non préparé (CLI + GUI séparés par architecture seulement).
 - **Signature Developer ID + notarisation** : non faites (compte Apple Developer requis → secrets CI). Sans elles Gatekeeper bloque le `.dmg` téléchargé (clic droit → Ouvrir).
@@ -25,8 +29,8 @@ Rien de ce qui suit n'a été compilé ni exécuté sur macOS. Ne pas déclarer 
 - Intégration Finder (Services/Quick Actions « Compresser avec RLE »), icône de document, thème sombre natif : non faits.
 - Pas d'installateur `.pkg`, pas de Homebrew cask.
 
-## Critère de sortie (non atteint)
-Phase 09 = VALIDÉE seulement quand `macos.yml` est vert sur les deux architectures **et** qu'un test manuel d'ouverture Finder est consigné. Reste donc **EN VALIDATION** (préparation seule).
+## Critère de sortie (partiellement atteint)
+`macos.yml` vert sur les deux architectures : OUI. Test manuel d'ouverture Finder consigné : NON. Reste donc **EN VALIDATION**.
 
 ## Preuve côté Windows après le découpage de configuration
 `npx tauri build` reconstruit l'installateur NSIS (3.07 MiB) et `tests/windows/test-install.ps1` : **0 échec** (22 contrôles). Tests : UI 33/33, `tsc` propre, `cargo check` (Tauri, Windows) OK.

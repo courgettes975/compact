@@ -7,7 +7,7 @@ Statut : **EN VALIDATION** — Debian 12 et 13 amd64 testés *dans des conteneur
 - **Paquet `.deb` Tauri** construit dans Debian 12 (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, node 22) : `RLE Archive_0.0.1_amd64.deb`, **5 970 980 octets, SHA-256 `09f4dd57734f74858a2f48dc1ef6be6fcac9b6136df3f246af2b728d2d66fe54`**. Dépend de `libwebkit2gtk-4.1-0, libgtk-3-0`. Installe `/usr/bin/rle` (CLI) et `/usr/bin/rle-archive-app` (GUI) + entrée de menu.
 - **Installation dans un conteneur Debian 12 vierge** (`apt install ./….deb`, dépendances résolues par apt) : `dpkg -s` OK ; `rle --version` → `rle 0.0.1` ; `create`/`test`/`extract` d'un fichier `café.txt` OK ; **la GUI (`rle-archive-app archive.zip`) sous Xvfb reste en vie 8 s** ; `apt remove` retire `/usr/bin/rle` et la GUI.
 - Configuration : `tauri.linux.conf.json` (cible `deb`, fichier `/usr/bin/rle`, associations *Viewer* zip/7z/tar/gz/xz/tgz, catégorie Utility).
-- Workflow `.github/workflows/debian.yml` (Debian 12 + 13, tests, `tauri build`, SHA-256, artefact). **Jamais exécuté sur GitHub.**
+- Workflow `.github/workflows/debian.yml` (Debian 12 + 13 en conteneurs, tests Rust + UI, `tauri build`, SHA-256, artefact) : **exécuté sur GitHub Actions, success** (run 47662853318, ~6 min). Les `.deb` Debian 13 y sont donc aussi construits (mais non installés/lancés).
 
 ## Non fait / limites (ne pas déclarer fait)
 - **Pas de test sur une vraie machine ou VM Debian avec session graphique** : la GUI n'a été vérifiée que « le processus ne plante pas sous Xvfb » — ni rendu, ni clics, ni glisser-déposer, ni boîtes de dialogue GTK, ni Wayland, ni ouverture via le gestionnaire de fichiers n'ont été observés.
