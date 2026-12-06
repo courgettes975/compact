@@ -459,6 +459,11 @@ pub fn repair(src: &Path, dst: &Path, limits: &Limits) -> Result<RepairReport> {
     let file = OpenOptions::new().write(true).create_new(true).open(dst)?;
     let mut zw = ZipWriter::new(file);
     for it in &a.items {
+        if let Err(e) = crate::cancel::check() {
+            let _ = crate::cancel::suspended(|| zw.finish());
+            let _ = fs::remove_file(dst); // sortie partielle : jamais laissée
+            return Err(e);
+        }
         let Some(data) = &it.data else {
             skipped.push((it.cand.name.clone(), it.detail.clone()));
             continue;

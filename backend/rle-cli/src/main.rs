@@ -367,12 +367,17 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let pause = cli.pause;
-    let code = match run(cli) {
+    // Ctrl-C / Ctrl-Break : annulation coopérative (les moteurs suppriment leurs sorties partielles).
+    let token = rle_core::cancel::CancelToken::new();
+    let t2 = token.clone();
+    let _ = ctrlc::set_handler(move || t2.cancel());
+    let code = match rle_core::cancel::scope(&token, || run(cli)) {
         Ok(c) => ExitCode::from(c),
         Err(e) => {
-            eprintln!("erreur : {e}");
+            let cancelled = matches!(e.downcast_ref::<Error>(), Some(Error::Cancelled));
             let pwd = matches!(e.downcast_ref::<Error>(), Some(Error::PasswordRequired | Error::WrongPassword));
-            ExitCode::from(if pwd { 4 } else { 2 })
+            eprintln!("{}", if cancelled { "annulé : aucune sortie partielle conservée".to_string() } else { format!("erreur : {e}") });
+            ExitCode::from(if cancelled { 5 } else if pwd { 4 } else { 2 })
         }
     };
     if pause {

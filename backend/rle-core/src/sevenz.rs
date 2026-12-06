@@ -69,7 +69,15 @@ pub fn create(out: &Path, inputs: &[PathBuf], pw: Option<&Secret>) -> Result<u64
 pub fn create_opts(out: &Path, inputs: &[PathBuf], pw: Option<&Secret>, level: Option<u8>) -> Result<u64> {
     let lvl = u32::from(level.unwrap_or(6).min(9));
     let f = OpenOptions::new().write(true).read(true).create_new(true).open(out)?;
-    let mut w = ArchiveWriter::new(f).map_err(e7)?;
+    let r = create_inner(f, inputs, pw, level, lvl);
+    if r.is_err() {
+        let _ = fs::remove_file(out); // archive partielle (erreur, disque plein, annulation)
+    }
+    r.map_err(crate::cancel::map_io)
+}
+
+fn create_inner(f: File, inputs: &[PathBuf], pw: Option<&Secret>, level: Option<u8>, lvl: u32) -> Result<u64> {
+    let mut w = ArchiveWriter::new(crate::cancel::CancelWriter(f)).map_err(e7)?;
     if let Some(p) = non_empty(pw) {
         // AES-256 + LZMA2 ; l'en-tête est chiffré (noms de fichiers masqués).
         w.set_content_methods(vec![
@@ -99,6 +107,7 @@ fn copy_limited<R: Read + ?Sized, W: Write>(r: &mut R, w: &mut W, budget: u64) -
     let mut buf = [0u8; 64 * 1024];
     let mut total = 0u64;
     loop {
+        crate::cancel::check()?;
         let n = r.read(&mut buf)?;
         if n == 0 {
             return Ok(total);

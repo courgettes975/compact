@@ -7,7 +7,7 @@ let dropCb: ((p: string[]) => void) | undefined;
 vi.mock("./api", () => ({
   api: {
     detect: vi.fn(), list: vi.fn(), test: vi.fn(), diagnose: vi.fn(), extract: vi.fn(),
-    create: vi.fn(), repair: vi.fn(), startupPath: vi.fn(), preview: vi.fn(), extractSelected: vi.fn(), listDir: vi.fn(), profiles: vi.fn(), createProfile: vi.fn(), bench: vi.fn(), pickArchive: vi.fn(), pickFolder: vi.fn(), onOpenFile: vi.fn(),
+    create: vi.fn(), repair: vi.fn(), startupPath: vi.fn(), preview: vi.fn(), extractSelected: vi.fn(), listDir: vi.fn(), profiles: vi.fn(), createProfile: vi.fn(), bench: vi.fn(), pickArchive: vi.fn(), pickFolder: vi.fn(), onOpenFile: vi.fn(), cancel: vi.fn(),
     pickInputs: vi.fn(), pickSave: vi.fn(), modify: vi.fn(), split: vi.fn(),
     onDrop: vi.fn(async (cb: (p: string[]) => void) => { dropCb = cb; return () => {}; }),
   },
@@ -111,6 +111,25 @@ describe("App", () => {
     await waitFor(() => expect(m.extract).toHaveBeenCalledWith("C:\\data\\projet.zip", "C:\\out\\projet", undefined));
     expect(await screen.findByText(/\.\.\/evil\.txt — chemin refusé/)).toBeInTheDocument();
     expect(screen.getByText("Entrées refusées par la sécurité")).toBeInTheDocument();
+  });
+
+  it("annulation : bouton Annuler pendant l'opération, message neutre sans erreur", async () => {
+    openedApp();
+    m.pickFolder.mockResolvedValue("C:\out");
+    let reject!: (e: unknown) => void;
+    m.extract.mockReturnValue(new Promise((_, rj) => { reject = rj; }));
+    m.cancel.mockResolvedValue(true);
+    const u = userEvent.setup();
+    render(<App />);
+    await openArchive(u);
+    expect(screen.queryByRole("button", { name: "Annuler" })).not.toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Extraire" }));
+    await u.click(await screen.findByRole("button", { name: "Annuler" }));
+    expect(m.cancel).toHaveBeenCalledTimes(1);
+    reject("CANCELLED");
+    expect(await screen.findByText(/Opération annulée/)).toBeInTheDocument();
+    expect(screen.queryByText(/CANCELLED/)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Annuler" })).not.toBeInTheDocument());
   });
 
   it("test d'intégrité en échec : alerte avec le détail", async () => {

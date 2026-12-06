@@ -12,12 +12,7 @@ RLE = r"D:\Claude\archiveur\backend\target\debug\rle.exe"
 # Fichiers récupérés minimum attendus pour les scénarios ZIP corrompus.
 REC_MIN = {"ZIP-002": 3, "ZIP-003": 3, "ZIP-004": 1, "ZIP-005": 2, "ZIP-006": 9,
            "ZIP-008": 2, "ZIP-017": 3, "ZIP-019": 3, "7Z-017": 2, "7Z-018": 2}
-NOT_IMPL = {
-    "SEC-008": "pas de scénario dédié ; fuite du secret vérifiée seulement dans ZIP-010/7Z-009 et tests unitaires",
-    "SEC-009": "annulation non implémentée",
-    "SEC-010": "test espace disque non écrit", "SEC-012": "gestion fichiers temporaires non testée",
-    "SEC-013": "interruption non testée", "SEC-014": "concurrence non testée",
-}
+NOT_IMPL = {}
 
 
 def rle(args, pw=None):
@@ -49,6 +44,12 @@ def hashes_ok(dest, manifest):
 
 
 def check(id_, c, w):
+    from robustness import HANDLERS
+    if id_ in HANDLERS:
+        try:
+            return HANDLERS[id_](Path(w))
+        except Exception as e:
+            return "FAIL", f"exception : {e!r}"
     if id_ in NOT_IMPL:
         return "NOT RUN", NOT_IMPL[id_]
     if c is None:

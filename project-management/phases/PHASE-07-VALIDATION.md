@@ -14,7 +14,7 @@ Statut : EN VALIDATION — livrables faits sauf file d'attente/annulation des t�
 - Tests : Rust **46/46**, UI **32/32** (avant le double panneau : Rust 43/43, clippy `-D warnings` propre ; UI **30/30** ; `tsc` propre ; Tauri `cargo check` OK ; matrice moteur inchangée **49 PASS / 6 NOT RUN / 0 FAIL**.
 
 ## Non fait (ne pas déclarer fait)
-- **Gestionnaire de tâches** : une seule opération à la fois, pas de file, pause ni annulation (le moteur n'a pas de point d'annulation ; SEC-009 reste NOT RUN).
+- **Gestionnaire de tâches** : une seule opération à la fois, pas de file ni pause. **Annulation ajoutée en Phase 11** (module `rle_core::cancel`, Ctrl-C du CLI → code 5, bouton « Annuler » de la GUI) ; voir PHASE-11-VALIDATION.md.
 - Aperçu : pas d'image/PDF rendus (texte ou hexadécimal seulement) ; 16 Kio dans la GUI. Double panneau : pas de glisser-déposer entre panneaux ; copie sélective = extraction complète temporaire (espace disque ≈ contenu décompressé) ; pas de tri/colonnes ; testés avec backend simulé côté GUI.
 - Benchmark : mesures **non reproductibles bit à bit** (dépendent de la machine et de sa charge) ; on rapporte min/max, pas un intervalle statistique ; pas de benchmark sur gros volumes ni de comparaison avec 7-Zip/zstd ; pas de niveaux 0-9 complets ni d'autres algorithmes (zstd, bzip2…).
 - « Compression intelligente » = liste d'extensions ; pas d'analyse d'entropie ; pas pour 7z/tar. Le niveau ne s'applique pas au tar non compressé.

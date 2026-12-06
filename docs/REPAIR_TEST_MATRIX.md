@@ -52,13 +52,13 @@ RAR-001..020 : N/A (hors périmètre, décision utilisateur).
 | SEC-005 | Nombre excessif de fichiers (20 000) | PASS | PASS | extract rc=2 avec --max-files 10000 (2 attendu) |
 | SEC-006 | Profondeur excessive (200 niveaux) | PASS | PASS | extract rc=3 (3 = entrées refusées attendu) |
 | SEC-007 | Archive malformée | PASS | PASS | diagnose rc=1 (détecté); repair rc=1, archive créée=False |
-| SEC-008 | Secret dans les journaux | N/A | NOT RUN | pas de scénario dédié ; fuite du secret vérifiée seulement dans ZIP-010/7Z-009 et tests unitaires |
-| SEC-009 | Annulation | N/A | NOT RUN | annulation non implémentée |
-| SEC-010 | Espace disque insuffisant | N/A | NOT RUN | test espace disque non écrit |
+| SEC-008 | Secret dans les journaux | N/A | PASS | secret absent des sorties, des archives et des fichiers (zip + 7z ; mot de passe par env) |
+| SEC-009 | Annulation | N/A | PASS | annulation (Ctrl-Break/SIGINT) pendant create zip et 7z : rc=5, aucune archive partielle, entrées intactes |
+| SEC-010 | Espace disque insuffisant | N/A | PASS | disque plein (tmpfs) : DISQUE-PLEIN OK (zip, 7z, tar.gz) |
 | SEC-011 | Collision de noms (casse) | PASS | PASS | extract rc=3, premier fichier préservé=True |
-| SEC-012 | Fichiers temporaires | N/A | NOT RUN | gestion fichiers temporaires non testée |
-| SEC-013 | Interruption | N/A | NOT RUN | interruption non testée |
-| SEC-014 | Opérations concurrentes | N/A | NOT RUN | concurrence non testée |
+| SEC-012 | Fichiers temporaires | N/A | PASS | TEMP vide après modify (ok + échec), extract --only, bench, split, lecture .001 |
+| SEC-013 | Interruption | N/A | PASS | kill brutal : entrées intactes, archive tronquée rejetée par `test`, diagnose sans plantage ; zip: partielle laissée (1163661 o), test rc=2 | 7z: partielle laissée (516929 o), test rc=2 (une archive partielle PEUT rester : impossible à nettoyer après un kill) |
+| SEC-014 | Opérations concurrentes | N/A | PASS | extractions concurrentes rc=[3, 3, 3, 3] (contenu identique, aucun écrasement) ; créations concurrentes rc=[2, 0, 2, 2] (un seul gagnant, archive valide) |
 | SEC-015 | Préservation de l'original (oracle ne modifie pas) | PASS | PASS | test rc=0, diagnose rc=0, extract rc=0, hashes 3/3, faux=[]; original inchangé après test/diagnose/extract/repair |
 | RAR-001 | (hors périmètre) | N/A | N/A | exclu par l'utilisateur |
 | RAR-002 | (hors périmètre) | N/A | N/A | exclu par l'utilisateur |

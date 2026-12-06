@@ -78,17 +78,30 @@ pub fn split(src: &Path, size: u64) -> Result<Vec<PathBuf>> {
     for n in 1..=count {
         let p = name(n);
         let mut w = OpenOptions::new().write(true).create_new(true).open(&p)?;
+        out.push(p);
         let mut left = size;
         while left > 0 {
-            let want = left.min(buf.len() as u64) as usize;
-            let got = f.read(&mut buf[..want])?;
-            if got == 0 {
-                break;
+            // annulation / erreur d'E/S : on supprime les volumes déjà créés par cet appel
+            let step = crate::cancel::check().and_then(|()| {
+                let want = left.min(buf.len() as u64) as usize;
+                let got = f.read(&mut buf[..want])?;
+                if got > 0 {
+                    w.write_all(&buf[..got])?;
+                }
+                Ok(got)
+            });
+            match step {
+                Ok(0) => break,
+                Ok(got) => left -= got as u64,
+                Err(e) => {
+                    drop(w);
+                    for q in &out {
+                        let _ = fs::remove_file(q);
+                    }
+                    return Err(e);
+                }
             }
-            w.write_all(&buf[..got])?;
-            left -= got as u64;
         }
-        out.push(p);
     }
     Ok(out)
 }

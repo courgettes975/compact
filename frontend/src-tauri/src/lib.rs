@@ -6,18 +6,35 @@ use rle_core::{ops, Error, Limits, Secret};
 use serde_json::Value;
 use std::path::PathBuf;
 
-/// Exécute une opération bloquante sans geler la fenêtre.
+/// Jeton de l'opération en cours (l'interface n'en lance qu'une à la fois).
+static CURRENT: std::sync::Mutex<Option<rle_core::cancel::CancelToken>> = std::sync::Mutex::new(None);
+
+/// Annule l'opération en cours : le moteur s'arrête au prochain bloc et supprime ses sorties partielles.
+#[tauri::command]
+fn cancel_operation() -> bool {
+    CURRENT.lock().ok().and_then(|g| g.clone()).map(|t| t.cancel()).is_some()
+}
+
+/// Exécute une opération bloquante sans geler la fenêtre (annulable via `cancel_operation`).
 async fn blocking<F>(f: F) -> Result<Value, String>
 where
     F: FnOnce() -> rle_core::Result<Value> + Send + 'static,
 {
-    tauri::async_runtime::spawn_blocking(f)
-        .await
+    let token = rle_core::cancel::CancelToken::new();
+    if let Ok(mut g) = CURRENT.lock() {
+        *g = Some(token.clone());
+    }
+    let r = tauri::async_runtime::spawn_blocking(move || rle_core::cancel::scope(&token, f)).await;
+    if let Ok(mut g) = CURRENT.lock() {
+        *g = None;
+    }
+    r
         .map_err(|e| e.to_string())?
         .map_err(|e| match e {
             // codes stables lus par l'interface ; jamais le mot de passe lui-même
             Error::PasswordRequired => "PASSWORD_REQUIRED".to_string(),
             Error::WrongPassword => "WRONG_PASSWORD".to_string(),
+            Error::Cancelled => "CANCELLED".to_string(),
             other => other.to_string(),
         })
 }
@@ -146,6 +163,7 @@ pub fn run() {
             create_archive,
             list_profiles,
             startup_path,
+            cancel_operation,
             preview_entry,
             extract_selected,
             list_dir,

@@ -11,5 +11,6 @@ path = "src/main.rs"
 [dependencies]
 rle-core = { version = "0.0.1", path = "../rle-core" }
 clap.workspace = true
+ctrlc = "3"
 serde_json.workspace = true
 serde = { workspace = true, features = ["derive"] }

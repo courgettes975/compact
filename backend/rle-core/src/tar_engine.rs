@@ -71,6 +71,7 @@ fn copy_limited<R: Read + ?Sized, W: Write>(r: &mut R, w: &mut W, budget: u64) -
     let mut buf = [0u8; 64 * 1024];
     let mut total = 0u64;
     loop {
+        crate::cancel::check()?;
         let n = r.read(&mut buf)?;
         if n == 0 {
             return Ok(total);
@@ -144,6 +145,7 @@ pub fn extract(path: &Path, dest: &Path, limits: &Limits) -> Result<ExtractRepor
     let mut ar = Archive::new(o.reader);
     let mut count = 0u64;
     for e in ar.entries().map_err(terr)? {
+        crate::cancel::check()?;
         let mut e = e.map_err(terr)?;
         count += 1;
         limits.check_files(count)?;
@@ -176,7 +178,15 @@ pub fn extract(path: &Path, dest: &Path, limits: &Limits) -> Result<ExtractRepor
                     Err(er) => return Err(er.into()),
                 };
                 let left = total_budget.saturating_sub(rep.bytes);
-                rep.bytes += copy_limited(&mut e, &mut out, left)?;
+                match copy_limited(&mut e, &mut out, left) {
+                    Ok(n) => rep.bytes += n,
+                    Err(er @ (Error::Cancelled | Error::Io(_))) => {
+                        drop(out);
+                        let _ = fs::remove_file(&target);
+                        return Err(er);
+                    }
+                    Err(er) => return Err(er),
+                }
                 rep.files += 1;
             }
             other => rep.rejected.push((name, format!("type d'entrée refusé : {other:?}"))),
@@ -271,6 +281,15 @@ pub fn create(out: &Path, inputs: &[PathBuf], codec: Codec) -> Result<u64> {
 pub fn create_opts(out: &Path, inputs: &[PathBuf], codec: Codec, level: Option<u8>) -> Result<u64> {
     let lvl = u32::from(level.unwrap_or(6).min(9));
     let f = OpenOptions::new().write(true).create_new(true).open(out)?;
+    let r = create_inner(f, inputs, codec, lvl);
+    if r.is_err() {
+        let _ = fs::remove_file(out); // archive partielle (erreur, disque plein, annulation)
+    }
+    r.map_err(crate::cancel::map_io)
+}
+
+fn create_inner(f: File, inputs: &[PathBuf], codec: Codec, lvl: u32) -> Result<u64> {
+    let f = crate::cancel::CancelWriter(f);
     Ok(match codec {
         Codec::Plain => build(f, inputs)?.1,
         Codec::Gzip => {

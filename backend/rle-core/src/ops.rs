@@ -198,6 +198,7 @@ pub fn bench(inputs: &[PathBuf], runs: u32) -> Result<Value> {
             let t = Instant::now();
             match create_with(&out, inputs, fmt, &CreateOpts { level: Some(lvl), smart: false }, None) {
                 Ok(_) => times.push(t.elapsed().as_secs_f64() * 1000.0),
+                Err(Error::Cancelled) => return Err(Error::Cancelled),
                 Err(e) => {
                     err = Some(e.to_string());
                     break;

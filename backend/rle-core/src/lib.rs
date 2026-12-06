@@ -4,6 +4,7 @@
 //! et validation des chemins d'entrées (Zip Slip). Les moteurs de compression
 //! et de réparation arrivent en Phase 03.
 
+pub mod cancel;
 pub mod error;
 pub mod format;
 pub mod limits;

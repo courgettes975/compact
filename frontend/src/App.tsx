@@ -97,6 +97,11 @@ export default function App() {
       record(op, target, n.tone !== "err", n.text);
       return r;
     } catch (e) {
+      if (String(e).includes("CANCELLED")) {
+        setNotice({ tone: "warn", text: L("cancelled") });
+        record(op, target, false, L("cancelled"));
+        return undefined;
+      }
       const text = errText(e);
       setNotice({ tone: "err", text: `${L("error")} : ${text}` });
       record(op, target, false, text);
@@ -331,6 +336,7 @@ export default function App() {
           <button className="tool orange" disabled={disabled || !opened} onClick={doExtract}>{L("extract")}</button>
           <button className="tool purple" disabled={disabled || !opened} onClick={doRepair}>{L("repair")}</button>
           {busy && <span className="busy" role="status">{L("running")} {L(busy.op)} {baseName(busy.target)}</span>}
+          {busy && <button className="tool red" onClick={() => void api.cancel()}>{L("cancel")}</button>}
         </div>
 
         {notice && (

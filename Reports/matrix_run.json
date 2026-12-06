@@ -380,24 +380,24 @@
   "title": "Secret dans les journaux",
   "fixture": "N/A",
   "detail": "pas de fixture archive",
-  "engine": "NOT RUN",
-  "engine_detail": "pas de scénario dédié ; fuite du secret vérifiée seulement dans ZIP-010/7Z-009 et tests unitaires"
+  "engine": "PASS",
+  "engine_detail": "secret absent des sorties, des archives et des fichiers (zip + 7z ; mot de passe par env)"
  },
  {
   "id": "SEC-009",
   "title": "Annulation",
   "fixture": "N/A",
   "detail": "pas de fixture archive",
-  "engine": "NOT RUN",
-  "engine_detail": "annulation non implémentée"
+  "engine": "PASS",
+  "engine_detail": "annulation (Ctrl-Break/SIGINT) pendant create zip et 7z : rc=5, aucune archive partielle, entrées intactes"
  },
  {
   "id": "SEC-010",
   "title": "Espace disque insuffisant",
   "fixture": "N/A",
   "detail": "pas de fixture archive",
-  "engine": "NOT RUN",
-  "engine_detail": "test espace disque non écrit"
+  "engine": "PASS",
+  "engine_detail": "disque plein (tmpfs) : DISQUE-PLEIN OK (zip, 7z, tar.gz)"
  },
  {
   "id": "SEC-011",
@@ -412,24 +412,24 @@
   "title": "Fichiers temporaires",
   "fixture": "N/A",
   "detail": "pas de fixture archive",
-  "engine": "NOT RUN",
-  "engine_detail": "gestion fichiers temporaires non testée"
+  "engine": "PASS",
+  "engine_detail": "TEMP vide après modify (ok + échec), extract --only, bench, split, lecture .001"
  },
  {
   "id": "SEC-013",
   "title": "Interruption",
   "fixture": "N/A",
   "detail": "pas de fixture archive",
-  "engine": "NOT RUN",
-  "engine_detail": "interruption non testée"
+  "engine": "PASS",
+  "engine_detail": "kill brutal : entrées intactes, archive tronquée rejetée par `test`, diagnose sans plantage ; zip: partielle laissée (1163661 o), test rc=2 | 7z: partielle laissée (516929 o), test rc=2 (une archive partielle PEUT rester : impossible à nettoyer après un kill)"
  },
  {
   "id": "SEC-014",
   "title": "Opérations concurrentes",
   "fixture": "N/A",
   "detail": "pas de fixture archive",
-  "engine": "NOT RUN",
-  "engine_detail": "concurrence non testée"
+  "engine": "PASS",
+  "engine_detail": "extractions concurrentes rc=[3, 3, 3, 3] (contenu identique, aucun écrasement) ; créations concurrentes rc=[2, 0, 2, 2] (un seul gagnant, archive valide)"
  },
  {
   "id": "SEC-015",

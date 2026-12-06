@@ -16,6 +16,8 @@ pub enum Error {
     PasswordRequired,
     #[error("mot de passe incorrect (ou données chiffrées corrompues)")]
     WrongPassword,
+    #[error("opération annulée")]
+    Cancelled,
     #[error("format non reconnu")]
     UnknownFormat,
 }

@@ -120,7 +120,16 @@ pub fn create(out: &Path, inputs: &[PathBuf], pw: Option<&Secret>) -> Result<u64
 /// Comme `create`, avec niveau Deflate (0-9) et compression intelligente optionnels.
 pub fn create_opts(out: &Path, inputs: &[PathBuf], pw: Option<&Secret>, level: Option<u8>, smart: bool) -> Result<u64> {
     let f = OpenOptions::new().write(true).create_new(true).open(out)?;
-    let mut zw = ZipWriter::new(f);
+    // Archive partielle (erreur, disque plein, annulation) : on la supprime, on l'a créée nous-mêmes.
+    let r = create_inner(f, inputs, pw, level, smart);
+    if r.is_err() {
+        let _ = fs::remove_file(out);
+    }
+    r.map_err(crate::cancel::map_io)
+}
+
+fn create_inner(f: File, inputs: &[PathBuf], pw: Option<&Secret>, level: Option<u8>, smart: bool) -> Result<u64> {
+    let mut zw = ZipWriter::new(crate::cancel::CancelWriter(f));
     let mut opts: FileOptions<'_, '_, ()> = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)
         .compression_level(level.map(|l| i64::from(l.min(9))));
@@ -134,7 +143,10 @@ pub fn create_opts(out: &Path, inputs: &[PathBuf], pw: Option<&Secret>, level: O
             .ok_or(Error::Archive("entrée sans nom".into()))?
             .to_string_lossy()
             .into_owned();
-        add_path(&mut zw, p, &name, opts, smart, &mut count)?;
+        if let Err(e) = add_path(&mut zw, p, &name, opts, smart, &mut count) {
+            let _ = crate::cancel::suspended(|| zw.finish()); // évite le message « failed to finalize » de ZipWriter::drop
+            return Err(e);
+        }
     }
     zw.finish().map_err(zerr)?;
     Ok(count)
@@ -145,6 +157,7 @@ fn copy_limited<R: Read, W: Write>(r: &mut R, w: &mut W, budget: u64) -> Result<
     let mut buf = [0u8; 64 * 1024];
     let mut total = 0u64;
     loop {
+        crate::cancel::check()?;
         let n = r.read(&mut buf)?;
         if n == 0 {
             return Ok(total);
@@ -172,6 +185,7 @@ pub fn extract(archive: &Path, dest: &Path, limits: &Limits, pw: Option<&Secret>
         dups.insert(n);
     }
     for i in 0..ar.len() {
+        crate::cancel::check()?;
         let mut f = ar.by_index_with_options(i, ZipReadOptions::new().password(pwb)).map_err(zerr)?;
         let name = match f.name() {
             Ok(n) => n.into_owned(),
@@ -214,7 +228,16 @@ pub fn extract(archive: &Path, dest: &Path, limits: &Limits, pw: Option<&Secret>
             Err(e) => return Err(e.into()),
         };
         let budget = limits.max_total_bytes.saturating_sub(rep.bytes);
-        let n = copy_limited(&mut f, &mut out, budget)?; // CRC vérifié par zip en fin de flux
+        let n = match copy_limited(&mut f, &mut out, budget) {
+            Ok(n) => n, // CRC vérifié par zip en fin de flux
+            Err(e @ (Error::Cancelled | Error::Io(_))) => {
+                // annulation / disque plein : pas de fichier partiel (créé par nous via create_new)
+                drop(out);
+                let _ = fs::remove_file(&target);
+                return Err(e);
+            }
+            Err(e) => return Err(e),
+        };
         rep.bytes += n;
         rep.files += 1;
     }
