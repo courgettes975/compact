@@ -33,7 +33,7 @@ jobs:
           set -e
           mkdir -p "$RUNNER_TEMP/smoke/in" && echo bonjour > "$RUNNER_TEMP/smoke/in/a.txt"
           ./backend/target/release/rle --version
-          ./backend/target/release/rle create --format zip "$RUNNER_TEMP/smoke/in" "$RUNNER_TEMP/smoke/a.zip"
+          ./backend/target/release/rle create --format zip "$RUNNER_TEMP/smoke/a.zip" "$RUNNER_TEMP/smoke/in"
           ./backend/target/release/rle test "$RUNNER_TEMP/smoke/a.zip"
           ./backend/target/release/rle extract "$RUNNER_TEMP/smoke/a.zip" "$RUNNER_TEMP/smoke/out"
 
