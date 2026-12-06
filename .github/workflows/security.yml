@@ -10,5 +10,9 @@ jobs:
       - run: cargo install cargo-audit cargo-deny --locked
       - run: cargo generate-lockfile && cargo audit
         working-directory: backend
+      - run: cargo deny check licenses
+        working-directory: backend
+      - run: cargo deny check licenses
+        working-directory: frontend/src-tauri
       - uses: gitleaks/gitleaks-action@v2
         env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
