@@ -7,7 +7,7 @@ let dropCb: ((p: string[]) => void) | undefined;
 vi.mock("./api", () => ({
   api: {
     detect: vi.fn(), list: vi.fn(), test: vi.fn(), diagnose: vi.fn(), extract: vi.fn(),
-    create: vi.fn(), repair: vi.fn(), startupPath: vi.fn(), preview: vi.fn(), extractSelected: vi.fn(), listDir: vi.fn(), profiles: vi.fn(), createProfile: vi.fn(), bench: vi.fn(), pickArchive: vi.fn(), pickFolder: vi.fn(),
+    create: vi.fn(), repair: vi.fn(), startupPath: vi.fn(), preview: vi.fn(), extractSelected: vi.fn(), listDir: vi.fn(), profiles: vi.fn(), createProfile: vi.fn(), bench: vi.fn(), pickArchive: vi.fn(), pickFolder: vi.fn(), onOpenFile: vi.fn(),
     pickInputs: vi.fn(), pickSave: vi.fn(), modify: vi.fn(), split: vi.fn(),
     onDrop: vi.fn(async (cb: (p: string[]) => void) => { dropCb = cb; return () => {}; }),
   },
@@ -41,6 +41,7 @@ beforeEach(() => {
     { name: "universal", label: "Partage universel", format: "zip", level: 6, smart: true, encrypt: false },
     { name: "secure", label: "Archive sécurisée", format: "7z", level: 6, smart: false, encrypt: true },
   ]);
+  m.onOpenFile.mockResolvedValue(() => {});
   m.onDrop.mockImplementation(async (cb) => { dropCb = cb; return () => {}; });
   Object.defineProperty(window, "matchMedia", {
     configurable: true,

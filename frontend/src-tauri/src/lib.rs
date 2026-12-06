@@ -76,10 +76,17 @@ async fn list_dir(path: String) -> Result<Value, String> {
     blocking(move || ops::list_dir(&PathBuf::from(path))).await
 }
 
+/// Fichier recu du Finder (macOS) avant que l'interface ne le demande.
+static OPENED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
 /// Fichier passé en argument au lancement (menu contextuel de l'Explorateur / Ouvrir avec).
 /// Seulement un fichier existant ; l'ouverture reste en lecture seule jusqu'à action de l'utilisateur.
 #[tauri::command]
 fn startup_path() -> Option<String> {
+    // macOS : le Finder transmet le fichier par un evenement (RunEvent::Opened), pas par argv.
+    if let Some(p) = OPENED.lock().ok().and_then(|mut g| g.take()) {
+        return Some(p);
+    }
     std::env::args_os().nth(1).map(PathBuf::from).filter(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned())
 }
 
@@ -148,7 +155,21 @@ pub fn run() {
             modify_archive,
             split_archive
         ])
-        .run(tauri::generate_context!())
-        .expect("erreur au lancement de RLE Archive");
+        .build(tauri::generate_context!())
+        .expect("erreur au lancement de RLE Archive")
+        .run(|_app, _event| {
+            // macOS uniquement (non compile ni teste sur cette machine Windows - voir PHASE-09).
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = &_event {
+                use tauri::Emitter;
+                if let Some(p) = urls.iter().filter_map(|u| u.to_file_path().ok()).find(|p| p.is_file()) {
+                    let p = p.to_string_lossy().into_owned();
+                    if let Ok(mut g) = OPENED.lock() {
+                        *g = Some(p.clone());
+                    }
+                    let _ = _app.emit("rle://open-file", p);
+                }
+            }
+        });
 }
 

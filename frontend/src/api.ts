@@ -1,5 +1,6 @@
 // Couche unique d'accès au backend Tauri. Les tests mockent ce module.
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
@@ -58,6 +59,15 @@ export const api = {
     return Array.isArray(r) ? r : typeof r === "string" ? [r] : [];
   },
   pickSave: async (defaultPath: string): Promise<string | null> => save({ defaultPath }),
+
+  /** macOS : fichier ouvert depuis le Finder alors que l'application tourne déjà. */
+  onOpenFile: async (cb: (path: string) => void): Promise<() => void> => {
+    try {
+      return await listen<string>("rle://open-file", (e) => cb(e.payload));
+    } catch {
+      return () => {}; // hors Tauri (navigateur / tests)
+    }
+  },
 
   /** Abonne le glisser-déposer natif ; renvoie la fonction de désabonnement. */
   onDrop: async (cb: (paths: string[]) => void, onHover?: (over: boolean) => void): Promise<() => void> => {

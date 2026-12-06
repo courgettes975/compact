@@ -1,0 +1,59 @@
+name: macos
+# Phase 09 - NON EXECUTE a ce jour (aucun runner macOS n'a ete utilise). A valider au premier run.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: ["backend/**", "frontend/**", ".github/workflows/macos.yml"]
+
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: intel,   os: macos-15-intel, arch: x86_64 }
+          - { name: apple-silicon, os: macos-latest, arch: aarch64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+
+      - name: Backend - tests
+        run: cargo test
+        working-directory: backend
+      - name: Backend - CLI release
+        run: cargo build --release -p rle-cli
+        working-directory: backend
+      - name: CLI - fumee
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/smoke/in" && echo bonjour > "$RUNNER_TEMP/smoke/in/a.txt"
+          ./backend/target/release/rle --version
+          ./backend/target/release/rle create --format zip "$RUNNER_TEMP/smoke/in" "$RUNNER_TEMP/smoke/a.zip"
+          ./backend/target/release/rle test "$RUNNER_TEMP/smoke/a.zip"
+          ./backend/target/release/rle extract "$RUNNER_TEMP/smoke/a.zip" "$RUNNER_TEMP/smoke/out"
+
+      - name: Frontend - tests
+        run: npm ci && npm test
+        working-directory: frontend
+      - name: Application Tauri (.app + .dmg, non signee)
+        run: npx tauri build
+        working-directory: frontend
+
+      - name: SHA-256
+        run: |
+          cd frontend/src-tauri/target/release/bundle
+          find . -name '*.dmg' -exec shasum -a 256 {} \; | tee "$RUNNER_TEMP/SHA256SUMS-${{ matrix.name }}.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rle-archive-macos-${{ matrix.name }}
+          path: |
+            frontend/src-tauri/target/release/bundle/dmg/*.dmg
+            ${{ runner.temp }}/SHA256SUMS-${{ matrix.name }}.txt
+          if-no-files-found: error
+# Signature Developer ID + notarisation : volontairement absentes (necessitent un compte Apple Developer
+# et des secrets; voir project-management/phases/PHASE-09-VALIDATION.md).

@@ -137,6 +137,14 @@ export default function App() {
   // Lancement avec un fichier (Explorateur) : ouvre l'archive, une seule fois.
   useEffect(() => { api.startupPath().then((p) => { if (p) void openArchive(p); }).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // macOS : "Ouvrir avec" depuis le Finder quand l'application est déjà lancée.
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    let dead = false;
+    api.onOpenFile((p) => void openArchive(p)).then((f) => (dead ? f() : (off = f)));
+    return () => { dead = true; off?.(); };
+  }, [openArchive]);
+
   // Glisser-déposer natif : ouvre l'archive, ou ajoute des éléments à la création.
   useEffect(() => {
     let off: (() => void) | undefined;

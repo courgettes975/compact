@@ -1,0 +1,36 @@
+{
+  "bundle": {
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "resources": {
+      "../../backend/target/release/rle": "rle"
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "zip",
+          "7z",
+          "tar",
+          "gz",
+          "xz",
+          "tgz",
+          "001"
+        ],
+        "name": "Archive RLE",
+        "description": "Archive (zip, 7z, tar...)",
+        "role": "Viewer"
+      }
+    ]
+  }
+}

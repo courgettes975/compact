@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "targets": [
+      "deb"
+    ],
+    "resources": {
+      "../../backend/target/release/rle": "rle"
+    }
+  }
+}
