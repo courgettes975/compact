@@ -1,3 +1,4 @@
+import { Icon, type IconName } from "./icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type CreateFormat, type DirListing, type Entry, type Preview, type Profile } from "./api";
 import { baseName, formatSize, joinPath, stem } from "./format";
@@ -14,6 +15,7 @@ interface Opened { path: string; format: string; entries: Entry[] }
 const FORMATS: CreateFormat[] = ["zip", "7z", "tar", "tar.gz", "tar.xz", "iso"];
 const RECENT_KEY = "compact-cli.recent";
 const FAV_KEY = "compact-cli.favorites";
+const NAV_ICON: Record<string, IconName> = { home: "home", archive: "archive", create: "filePlus", tasks: "list", history: "clock" };
 const NAV: { view: View; label: Key }[] = [
   { view: "home", label: "home" },
   { view: "tasks", label: "tasks" },
@@ -320,7 +322,7 @@ export default function App() {
         <h1>{L("appName")}</h1>
         {NAV.map(({ view: v, label }) => (
           <button key={v} className="nav" aria-current={view === v ? "page" : undefined} onClick={() => setView(v)}>
-            {L(label)}
+            <Icon n={NAV_ICON[v]} />{L(label)}
           </button>
         ))}
         <div className="spacer" />
@@ -341,12 +343,12 @@ export default function App() {
 
       <main>
         <div className="toolbar">
-          <button className="tool blue" disabled={disabled} onClick={pickAndOpen}>{L("open")}</button>
-          <button className="tool green" disabled={disabled} onClick={() => setView("create")}>{L("create")}</button>
-          <button className="tool orange" disabled={disabled || !opened} onClick={doExtract}>{L("extract")}</button>
-          <button className="tool purple" disabled={disabled || !opened} onClick={doRepair}>{L("repair")}</button>
+          <button className="tool blue" disabled={disabled} onClick={pickAndOpen}><Icon n="folder" />{L("open")}</button>
+          <button className="tool green" disabled={disabled} onClick={() => setView("create")}><Icon n="filePlus" />{L("create")}</button>
+          <button className="tool orange" disabled={disabled || !opened} onClick={doExtract}><Icon n="download" />{L("extract")}</button>
+          <button className="tool purple" disabled={disabled || !opened} onClick={doRepair}><Icon n="wrench" />{L("repair")}</button>
           {busy && <span className="busy" role="status">{L("running")} {L(busy.op)} {baseName(busy.target)}</span>}
-          {busy && <button className="tool red" onClick={() => void api.cancel()}>{L("cancel")}</button>}
+          {busy && <button className="tool red" onClick={() => void api.cancel()}><Icon n="cancel" />{L("cancel")}</button>}
         </div>
 
         {notice && (
@@ -365,7 +367,7 @@ export default function App() {
             <label className="pref inline">{L("password")}
               <input type="password" autoComplete="off" value={promptPw} onChange={(e) => setPromptPw(e.target.value)} autoFocus />
             </label>
-            <button className="tool" type="submit" disabled={disabled || !promptPw}>{L("unlock")}</button>
+            <button className="tool" type="submit" disabled={disabled || !promptPw}><Icon n="unlock" />{L("unlock")}</button>
             <button className="close" type="button" onClick={() => { setPrompt(null); setPromptPw(""); }} aria-label={L("close")}>×</button>
           </form>
         )}
@@ -405,14 +407,14 @@ export default function App() {
               <span className="muted">{opened.entries.length} {L("entries")}</span>
             </div>
             <div className="actions">
-              <button className="tool" disabled={disabled} onClick={doTest}>{L("test")}</button>
-              <button className="tool" disabled={disabled} onClick={doDiagnose}>{L("diagnose")}</button>
-              <button className="tool" disabled={disabled} onClick={doAddToArchive}>{L("addToArchive")}</button>
-              <button className="tool" aria-pressed={dual} onClick={() => setDual((d) => !d)}>{L("dualPane")}</button>
+              <button className="tool" disabled={disabled} onClick={doTest}><Icon n="check" />{L("test")}</button>
+              <button className="tool" disabled={disabled} onClick={doDiagnose}><Icon n="search" />{L("diagnose")}</button>
+              <button className="tool" disabled={disabled} onClick={doAddToArchive}><Icon n="plus" />{L("addToArchive")}</button>
+              <button className="tool" aria-pressed={dual} onClick={() => setDual((d) => !d)}><Icon n="columns" />{L("dualPane")}</button>
               <input type="search" placeholder={L("search")} value={filter} onChange={(e) => setFilter(e.target.value)} />
             </div>
             <div className="actions">
-              <button className="tool" disabled={disabled} onClick={doSplit}>{L("split")}</button>
+              <button className="tool" disabled={disabled} onClick={doSplit}><Icon n="scissors" />{L("split")}</button>
               <label className="pref inline">{L("volumeSize")}
                 <input type="number" min={1} value={splitMib} onChange={(e) => setSplitMib(e.target.value)} style={{ width: 80 }} />
               </label>
@@ -440,7 +442,7 @@ export default function App() {
             {dual && (
               <div className="pane" aria-label={L("dualPane")} role="region">
                 <div className="actions">
-                  <button className="tool" disabled={disabled} onClick={chooseDir}>{L("pickDir")}</button>
+                  <button className="tool" disabled={disabled} onClick={chooseDir}><Icon n="folder" />{L("pickDir")}</button>
                   {right?.parent && <button className="link" onClick={() => openDir(right.parent!)}>{L("parentDir")}</button>}
                 </div>
                 {!right ? <p className="muted">{L("noDir")}</p> : (
@@ -457,8 +459,8 @@ export default function App() {
                       ))}
                     </ul>
                     <div className="actions">
-                      <button className="tool" disabled={disabled || !selL.length} onClick={doCopyRight}>{L("copyRight")}</button>
-                      <button className="tool" disabled={disabled || !selR.length} onClick={doAddLeft}>{L("addLeft")}</button>
+                      <button className="tool" disabled={disabled || !selL.length} onClick={doCopyRight}><Icon n="copy" />{L("copyRight")}</button>
+                      <button className="tool" disabled={disabled || !selR.length} onClick={doAddLeft}><Icon n="arrowLeft" />{L("addLeft")}</button>
                     </div>
                   </>
                 )}
@@ -481,8 +483,8 @@ export default function App() {
           <section>
             <h2>{L("create")}</h2>
             <div className="actions">
-              <button className="tool" disabled={disabled} onClick={() => addInputs(false)}>{L("addFiles")}</button>
-              <button className="tool" disabled={disabled} onClick={() => addInputs(true)}>{L("addFolder")}</button>
+              <button className="tool" disabled={disabled} onClick={() => addInputs(false)}><Icon n="filePlus" />{L("addFiles")}</button>
+              <button className="tool" disabled={disabled} onClick={() => addInputs(true)}><Icon n="folderPlus" />{L("addFolder")}</button>
               <label className="pref inline">{L("profile")}
                 <select value={profile} onChange={(e) => setProfile(e.target.value)}>
                   <option value="">{L("profileNone")}</option>
@@ -527,8 +529,8 @@ export default function App() {
                 ))}
               </ul>
             )}
-            <button className="tool green big" disabled={disabled || inputs.length === 0 || (!!selProfile?.encrypt && !createPw)} onClick={doCreate}>{L("createArchive")}</button>{" "}
-            <button className="tool" disabled={disabled || inputs.length === 0} onClick={doBench}>{L("compare")}</button>
+            <button className="tool green big" disabled={disabled || inputs.length === 0 || (!!selProfile?.encrypt && !createPw)} onClick={doCreate}><Icon n="archive" />{L("createArchive")}</button>{" "}
+            <button className="tool" disabled={disabled || inputs.length === 0} onClick={doBench}><Icon n="chart" />{L("compare")}</button>
           </section>
         )}
 
