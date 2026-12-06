@@ -192,10 +192,33 @@ describe("App", () => {
     expect(m.pickInputs).toHaveBeenNthCalledWith(2, true);
     await u.selectOptions(screen.getByLabelText("Format de l'archive"), "tar.gz");
     await u.click(screen.getByRole("button", { name: "Créer l'archive" }));
-    await waitFor(() => expect(m.create).toHaveBeenCalledWith("C:\\out\\a.tar.gz", ["C:\\docs\\a.txt", "C:\\docs\\dossier"], "tar.gz", undefined));
+    await waitFor(() => expect(m.create).toHaveBeenCalledWith("C:\\out\\a.tar.gz", ["C:\\docs\\a.txt", "C:\\docs\\dossier"], "tar.gz", undefined, undefined));
     await u.click(screen.getByRole("button", { name: "Historique" }));
     const item = (await screen.findByText("Création")).closest("li")!;
     expect(within(item).getByText(/2 fichier\(s\) archivé\(s\)/)).toBeInTheDocument();
+  });
+
+  it("niveau de compression : choix transmis, texte explicatif adapté, désactivé pour tar/iso", async () => {
+    m.pickInputs.mockResolvedValue(["C:\docs\a.txt"]);
+    m.pickSave.mockResolvedValue("C:\out\a.zip");
+    m.create.mockResolvedValue({ files: 1, out: "C:\out\a.zip" });
+    const u = userEvent.setup();
+    render(<App />);
+    await u.click(screen.getByRole("button", { name: "Nouvelle archive" }));
+    expect(screen.getByText(/niveau par défaut du format est utilisé/i)).toBeInTheDocument();
+    const lvl = screen.getByLabelText("Niveau de compression");
+    await u.selectOptions(lvl, "9");
+    expect(screen.getByText(/7 à 9 : fichiers les plus petits/)).toBeInTheDocument();
+    await u.selectOptions(lvl, "0");
+    expect(screen.getByText(/0 : zip et tar\.gz stockent/)).toBeInTheDocument();
+    expect(screen.getByText(/ne fait alors que perdre du temps|déjà zippés/)).toBeInTheDocument();
+    await u.selectOptions(lvl, "9");
+    await u.click(screen.getByRole("button", { name: "Ajouter des fichiers" }));
+    await u.click(screen.getByRole("button", { name: "Créer l'archive" }));
+    await waitFor(() => expect(m.create).toHaveBeenCalledWith("C:\out\a.zip", ["C:\docs\a.txt"], "zip", undefined, 9));
+    await u.selectOptions(screen.getByLabelText("Format de l'archive"), "iso");
+    expect(lvl).toBeDisabled();
+    expect(screen.getByText(/ne compresse pas : le niveau n'a aucun effet/)).toBeInTheDocument();
   });
 
   it("création annulée dans la boîte d'enregistrement : rien n'est créé", async () => {
@@ -315,7 +338,7 @@ describe("App", () => {
     await u.selectOptions(screen.getByLabelText("Format de l'archive"), "7z");
     await u.type(screen.getByLabelText("Mot de passe"), "Secret#123");
     await u.click(screen.getByRole("button", { name: "Créer l'archive" }));
-    await waitFor(() => expect(m.create).toHaveBeenCalledWith("C:\\out\\a.7z", ["C:\\docs\\a.txt"], "7z", "Secret#123"));
+    await waitFor(() => expect(m.create).toHaveBeenCalledWith("C:\\out\\a.7z", ["C:\\docs\\a.txt"], "7z", "Secret#123", undefined));
     await u.selectOptions(screen.getByLabelText("Format de l'archive"), "tar.gz");
     expect(screen.getByLabelText("Mot de passe")).toBeDisabled();
   });

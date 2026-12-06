@@ -70,10 +70,10 @@ async fn extract_archive(path: String, dest: String, password: Option<String>) -
 }
 
 #[tauri::command]
-async fn create_archive(out: String, inputs: Vec<String>, format: String, password: Option<String>) -> Result<Value, String> {
+async fn create_archive(out: String, inputs: Vec<String>, format: String, password: Option<String>, level: Option<u8>) -> Result<Value, String> {
     blocking(move || {
         let inputs: Vec<PathBuf> = inputs.into_iter().map(PathBuf::from).collect();
-        ops::create(&PathBuf::from(out), &inputs, &format, secret(password).as_ref())
+        ops::create_with(&PathBuf::from(out), &inputs, &format, &ops::CreateOpts { level, smart: false }, secret(password).as_ref())
     })
     .await
 }

@@ -56,7 +56,7 @@ Check 'GUI demarre avec un fichier en argument' (-not $g.HasExited)
 Stop-Process -Id $g.Id -Force
 Get-Process compact-cli -ErrorAction SilentlyContinue | Stop-Process -Force
 
-$p = Start-Process "$inst\uninstall.exe" -ArgumentList '/S' -Wait -PassThru; Start-Sleep 3
+$p = Start-Process "$inst\uninstall.exe" -ArgumentList '/S' -Wait -PassThru; for ($i = 0; $i -lt 60 -and (Test-Path $inst); $i++) { Start-Sleep 1 }  # le desinstallateur NSIS se relance en arriere-plan
 Check 'desinstallation (code 0)' ($p.ExitCode -eq 0)
 Check 'dossier supprime' (-not (Test-Path $inst))
 Check 'entree .zip retiree' (-not (Test-Path $verb))

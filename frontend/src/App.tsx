@@ -37,6 +37,7 @@ export default function App() {
   const [filter, setFilter] = useState("");
   const [inputs, setInputs] = useState<string[]>([]);
   const [format, setFormat] = useState<CreateFormat>("zip");
+  const [level, setLevel] = useState<string>(""); // "" = niveau par défaut du format
   const [busy, setBusy] = useState<{ op: Key; target: string } | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -64,7 +65,15 @@ export default function App() {
   });
   useEffect(() => { api.profiles().then(setProfiles).catch(() => setProfiles([])); }, []);
   const selProfile = profiles.find((p) => p.name === profile);
+  const effFormat = selProfile?.format ?? format;
+  const effLevelRaw = selProfile ? (selProfile.level == null ? "" : String(selProfile.level)) : level;
   const L = (k: Key, v?: Record<string, string | number>) => t(lang, k, v);
+  const levelText = (() => {
+    if (effFormat === "tar" || effFormat === "iso") return L("levelNone");
+    if (effLevelRaw === "") return L("levelTextDefault");
+    const n = Number(effLevelRaw);
+    return n === 0 ? L("levelText0") : n <= 3 ? L("levelTextLow") : n <= 6 ? L("levelTextMid") : L("levelTextHigh");
+  })();
 
   // Thème : applique et suit le système quand « auto ».
   useEffect(() => {
@@ -243,8 +252,9 @@ export default function App() {
     const out = await api.pickSave(`${first}.${format}`);
     if (!out) return;
     const eff = selProfile?.format ?? format;
+    const noLevel = eff === "tar" || eff === "iso";
     const cpw = !eff.startsWith("tar") && eff !== "iso" && createPw ? createPw : undefined;
-    const job = () => (selProfile ? api.createProfile(out, inputs, selProfile.name, cpw) : api.create(out, inputs, format, cpw));
+    const job = () => (selProfile ? api.createProfile(out, inputs, selProfile.name, cpw) : api.create(out, inputs, format, cpw, noLevel || level === "" ? undefined : Number(level)));
     const r = await run("opCreate", out, job, (x) => ({
       tone: "ok", text: `${L("okCreate", { files: x.files })} → ${out}`,
     }));
@@ -484,10 +494,27 @@ export default function App() {
                   {FORMATS.map((f) => <option key={f} value={f}>{f}</option>)}
                 </select>
               </label>
+              <label className="pref inline">{L("level")}
+                <select value={selProfile ? String(selProfile.level ?? "") : level} disabled={!!selProfile || effFormat === "tar" || effFormat === "iso"}
+                  onChange={(e) => setLevel(e.target.value)} aria-describedby="level-help">
+                  <option value="">{L("levelDefault")}</option>
+                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => <option key={n} value={String(n)}>{n}{n === 0 ? ` — ${L("levelStore")}` : n === 1 ? ` — ${L("levelFastest")}` : n === 9 ? ` — ${L("levelSmallest")}` : ""}</option>)}
+                </select>
+              </label>
               <label className="pref inline">{L("password")}
                 <input type="password" autoComplete="off" value={createPw} disabled={(selProfile?.format ?? format).startsWith("tar")}
                   onChange={(e) => setCreatePw(e.target.value)} />
               </label>
+            </div>
+            <div id="level-help" className="muted small level-help">
+              <strong>{L("levelWhat")}</strong> {levelText}
+              <ul>
+                <li>{L("levelTradeoff")}</li>
+                <li>{L("levelMemory")}</li>
+                <li>{L("levelIncompressible")}</li>
+                <li>{L("levelCompat")}</li>
+                <li>{L("levelMeasured")}</li>
+              </ul>
             </div>
             <p className="muted small">{L("pwCreateHint")} {selProfile?.encrypt ? L("profileSecureHint") : ""} {L("pwMemory")}</p>
             {inputs.length === 0 ? <p className="drop">{hover ? L("dropHere") : L("noInputs")}</p> : (

@@ -28,8 +28,8 @@ export const api = {
   diagnose: (path: string, password?: string) => invoke<Diagnosis>("diagnose_archive", { path, password }),
   extract: (path: string, dest: string, password?: string) =>
     invoke<ExtractResult>("extract_archive", { path, dest, password }),
-  create: (out: string, inputs: string[], format: CreateFormat, password?: string) =>
-    invoke<{ files: number; out: string }>("create_archive", { out, inputs, format, password }),
+  create: (out: string, inputs: string[], format: CreateFormat, password?: string, level?: number) =>
+    invoke<{ files: number; out: string }>("create_archive", { out, inputs, format, password, level }),
   preview: (path: string, entry: string, password?: string) => invoke<Preview>("preview_entry", { path, entry, password }),
   extractSelected: (path: string, names: string[], dest: string, password?: string) =>
     invoke<SelectedResult>("extract_selected", { path, names, dest, password }),

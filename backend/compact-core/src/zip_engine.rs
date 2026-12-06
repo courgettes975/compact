@@ -130,9 +130,14 @@ pub fn create_opts(out: &Path, inputs: &[PathBuf], pw: Option<&Secret>, level: O
 
 fn create_inner(f: File, inputs: &[PathBuf], pw: Option<&Secret>, level: Option<u8>, smart: bool) -> Result<u64> {
     let mut zw = ZipWriter::new(crate::cancel::CancelWriter(f));
-    let mut opts: FileOptions<'_, '_, ()> = SimpleFileOptions::default()
-        .compression_method(CompressionMethod::Deflated)
-        .compression_level(level.map(|l| i64::from(l.min(9))));
+    // Niveau 0 = stockage (pas de compression) : la bibliothèque refuse Deflate niveau 0.
+    let mut opts: FileOptions<'_, '_, ()> = if level == Some(0) {
+        SimpleFileOptions::default().compression_method(CompressionMethod::Stored)
+    } else {
+        SimpleFileOptions::default()
+            .compression_method(CompressionMethod::Deflated)
+            .compression_level(level.map(|l| i64::from(l.min(9))))
+    };
     if let Some(p) = non_empty(pw) {
         opts = opts.with_aes_encryption(AesMode::Aes256, p.expose());
     }

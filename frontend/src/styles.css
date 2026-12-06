@@ -57,3 +57,5 @@ td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: t
 .pane { border: 1px solid var(--border, #8884); border-radius: 10px; padding: 10px; min-width: 0; }
 .preview { margin-top: 12px; border: 1px solid var(--border, #8884); border-radius: 10px; padding: 10px; position: relative; }
 .preview pre { max-height: 240px; overflow: auto; margin: 6px 0 0; white-space: pre-wrap; word-break: break-all; font-size: 12px; }
+
+.level-help ul { margin: 4px 0 8px 18px; padding: 0; } .level-help li { margin: 2px 0; }
