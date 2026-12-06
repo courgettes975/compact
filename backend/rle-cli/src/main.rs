@@ -1,11 +1,12 @@
 use clap::{Parser, Subcommand, ValueEnum};
 use rle_core::zip_repair::Status;
+use rle_core::tar_engine::{self, Codec};
 use rle_core::{detect, sevenz, zip_engine, zip_repair, Format, Limits};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 #[derive(Parser)]
-#[command(name = "rle", version, about = "RLE Archive — CLI (Phase 03 : ZIP et 7z)")]
+#[command(name = "rle", version, about = "RLE Archive — CLI (Phase 03 : ZIP, 7z, TAR, GZIP, XZ)")]
 struct Cli {
     /// Sortie JSON (machine).
     #[arg(long, global = true)]
@@ -31,6 +32,11 @@ enum Fmt {
     Zip,
     #[value(name = "7z")]
     SevenZ,
+    Tar,
+    #[value(name = "tar.gz")]
+    TarGz,
+    #[value(name = "tar.xz")]
+    TarXz,
 }
 
 #[derive(Subcommand)]
@@ -88,7 +94,11 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
                     let l = sevenz::list(&file)?;
                     emit(j, &l, || l.iter().for_each(|e| println!("{:>12}  {}", e.size, e.name)));
                 }
-                f => return Err(format!("format {f:?} non géré (Phase 03 : ZIP et 7z)").into()),
+                Format::Tar | Format::Gzip | Format::Xz => {
+                    let l = tar_engine::list(&file)?;
+                    emit(j, &l, || l.iter().for_each(|e| println!("{:>12}  {}", e.size, e.name)));
+                }
+                f => return Err(format!("format {f:?} non géré").into()),
             }
             0
         }
@@ -96,6 +106,9 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
             let n = match format {
                 Fmt::Zip => zip_engine::create(&out, &inputs)?,
                 Fmt::SevenZ => sevenz::create(&out, &inputs)?,
+                Fmt::Tar => tar_engine::create(&out, &inputs, Codec::Plain)?,
+                Fmt::TarGz => tar_engine::create(&out, &inputs, Codec::Gzip)?,
+                Fmt::TarXz => tar_engine::create(&out, &inputs, Codec::Xz)?,
             };
             emit(j, &serde_json::json!({"files": n, "out": out}), || println!("{n} fichier(s) archivé(s) → {}", out.display()));
             0
@@ -110,7 +123,11 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
                     let r = sevenz::extract(&file, &dest, &lim)?;
                     (r.files, r.bytes, r.rejected)
                 }
-                f => return Err(format!("format {f:?} non géré (Phase 03 : ZIP et 7z)").into()),
+                Format::Tar | Format::Gzip | Format::Xz => {
+                    let r = tar_engine::extract(&file, &dest, &lim)?;
+                    (r.files, r.bytes, r.rejected)
+                }
+                f => return Err(format!("format {f:?} non géré").into()),
             };
             emit(j, &serde_json::json!({"files": files, "bytes": bytes, "rejected": rejected}), || {
                 println!("{files} fichier(s), {bytes} octets");
@@ -138,6 +155,15 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
                 });
                 (!t.ok) as u8
             }
+            Format::Tar | Format::Gzip | Format::Xz => {
+                let t = tar_engine::test(&file, &lim)?;
+                let bad = !t.failed.is_empty();
+                emit(j, &t, || {
+                    println!("{}/{} OK", t.ok, t.entries);
+                    t.failed.iter().for_each(|(n, e)| eprintln!("ÉCHEC {n} : {e}"));
+                });
+                bad as u8
+            }
             f => return Err(format!("format {f:?} non géré").into()),
         },
         Cmd::Diagnose { file } => match detect(&file) {
@@ -161,7 +187,18 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
                 });
                 (!ok) as u8
             }
-            Ok(f) => return Err(format!("diagnostic {f:?} non géré (Phase 03 : ZIP et 7z)").into()),
+            // TAR/GZIP/XZ : diagnostic = lecture complète du flux (CRC vérifiés). Pas de réparation.
+            Ok(f @ (Format::Tar | Format::Gzip | Format::Xz)) => {
+                let t = tar_engine::test(&file, &lim)?;
+                let bad = !t.failed.is_empty();
+                let status = if bad { "CORRUPTED" } else { "INTACT" };
+                emit(j, &serde_json::json!({"format": format!("{f:?}"), "overall": status, "entries": t.entries, "ok": t.ok, "failed": t.failed}), || {
+                    println!("{f:?} : {status} ({}/{} OK)", t.ok, t.entries);
+                    t.failed.iter().for_each(|(n, e)| println!(" - {n} : {e}"));
+                });
+                bad as u8
+            }
+            Ok(f) => return Err(format!("diagnostic {f:?} non géré").into()),
         },
         Cmd::Repair { file, out } => {
             let r = zip_repair::repair(&file, &out, &lim)?;
@@ -189,3 +226,4 @@ fn main() -> ExitCode {
         }
     }
 }
+
