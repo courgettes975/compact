@@ -19,6 +19,10 @@ const dict = {
     rejected: "Entrées refusées par la sécurité", repaired: "Réparation : {written} fichier(s) récupéré(s)",
     repairedVerified: "archive de sortie vérifiée", repairedUnverified: "archive de sortie NON vérifiée",
     error: "Erreur", close: "Fermer", unsupported: "Format non pris en charge",
+    addToArchive: "Ajouter à l'archive", removeEntry: "Supprimer", split: "Découper", volumeSize: "Mio par volume",
+    opModify: "Modification", opSplit: "Découpage",
+    okModify: "{added} ajouté(s), {removed} supprimé(s) → nouvelle archive vérifiée", okSplit: "{n} volume(s) créé(s)",
+    modifyHint: "Une NOUVELLE archive est créée ; l'originale reste intacte.",
   },
   en: {
     appName: "RLE Archive", home: "Home", recent: "Recent archives", tasks: "Tasks", history: "History",
@@ -38,6 +42,10 @@ const dict = {
     rejected: "Entries refused by security", repaired: "Repair: {written} file(s) recovered",
     repairedVerified: "output archive verified", repairedUnverified: "output archive NOT verified",
     error: "Error", close: "Close", unsupported: "Unsupported format",
+    addToArchive: "Add to archive", removeEntry: "Delete", split: "Split", volumeSize: "MiB per volume",
+    opModify: "Modification", opSplit: "Splitting",
+    okModify: "{added} added, {removed} deleted → new verified archive", okSplit: "{n} volume(s) created",
+    modifyHint: "A NEW archive is created; the original stays untouched.",
   },
 } as const;
 
@@ -55,3 +63,4 @@ export function t(lang: Lang, key: Key, vars?: Record<string, string | number>):
 export function detectLang(nav: string | undefined): Lang {
   return nav?.toLowerCase().startsWith("en") ? "en" : "fr";
 }
+

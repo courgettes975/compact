@@ -22,6 +22,10 @@ export const api = {
     invoke<{ files: number; out: string }>("create_archive", { out, inputs, format }),
   repair: (path: string, out: string) => invoke<RepairResult>("repair_archive", { path, out }),
 
+  modify: (path: string, out: string, add: string[], remove: string[]) =>
+    invoke<{ format: string; added: number; removed: number; verified: boolean }>("modify_archive", { path, out, add, remove }),
+  split: (path: string, sizeMib: number) => invoke<{ volumes: string[] }>("split_archive", { path, sizeMib }),
+
   pickArchive: async (): Promise<string | null> => {
     const r = await open({ multiple: false, directory: false });
     return typeof r === "string" ? r : null;
@@ -50,3 +54,4 @@ export const api = {
     }
   },
 };
+

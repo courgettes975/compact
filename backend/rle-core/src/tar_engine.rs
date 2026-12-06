@@ -53,6 +53,11 @@ fn open(path: &Path) -> Result<Opened> {
     Ok(Opened { reader: Box::new(Cursor::new(head).chain(r)), codec, is_tar, file_len })
 }
 
+/// Vrai si le fichier (TAR, TAR.GZ, TAR.XZ) contient un TAR ; faux pour un flux simple.
+pub fn is_tar(path: &Path) -> Result<bool> {
+    Ok(open(path)?.is_tar)
+}
+
 /// Budget d'octets décompressés : borné par la taille max ET par le rapport de compression.
 fn budget(o: &Opened, l: &Limits) -> u64 {
     if o.codec == Codec::Plain {

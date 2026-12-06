@@ -6,7 +6,7 @@
 | 02 | Architecture et fondations | | EN VALIDATION |
 | 03 | Moteur compression/réparation initial | | EN VALIDATION (ZIP, 7z, TAR, GZIP, XZ faits) |
 | 04 | Interface graphique MVP | 0.1 | EN VALIDATION (GUI MVP ; dialogues natifs non testés) |
-| 05 | Gestion et réparation avancées | | EN VALIDATION (réparation 7z, volumes .001 ; ajout/suppression non faits) |
+| 05 | Gestion et réparation avancées | | EN VALIDATION (réparation 7z, volumes .001, ajout/suppression) |
 | 06 | Chiffrement et sécurité | 0.5 | NON COMMENCÉE |
 | 07 | Fonctions avancées | | NON COMMENCÉE |
 | 08 | Intégration Windows | | NON COMMENCÉE |

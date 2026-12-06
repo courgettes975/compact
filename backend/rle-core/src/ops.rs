@@ -150,6 +150,11 @@ pub fn repair(src: &Path, out: &Path, l: &Limits) -> Result<Value> {
     resolved(src, |p| repair_inner(p, out, l))
 }
 
+/// Ajoute / supprime des éléments vers une NOUVELLE archive du même format (voir `modify`).
+pub fn modify(src: &Path, out: &Path, add: &[PathBuf], remove: &[String], l: &Limits) -> Result<Value> {
+    resolved(src, |p| crate::modify::modify(p, out, add, remove, l))
+}
+
 /// Découpe une archive en volumes `.001`, `.002`, … ; renvoie les chemins créés.
 pub fn split(src: &Path, size: u64) -> Result<Value> {
     Ok(json!({"volumes": volumes::split(src, size)?}))

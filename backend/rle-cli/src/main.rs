@@ -48,6 +48,15 @@ enum Cmd {
     Diagnose { file: PathBuf },
     /// Reconstruit une archive saine (ZIP ou 7z) avec les seuls fichiers vérifiés.
     Repair { file: PathBuf, out: PathBuf },
+    /// Ajoute (--add) / supprime (--remove) des éléments vers une NOUVELLE archive du même format.
+    Modify {
+        file: PathBuf,
+        out: PathBuf,
+        #[arg(long = "add")]
+        add: Vec<PathBuf>,
+        #[arg(long = "remove")]
+        remove: Vec<String>,
+    },
     /// Découpe une archive en volumes .001, .002, … (ex. --size 100m).
     Split {
         file: PathBuf,
@@ -163,6 +172,13 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
                 }
             });
             (r["overall"] != "Intact") as u8
+        }
+        Cmd::Modify { file, out, add, remove } => {
+            let r = ops::modify(&file, &out, &add, &remove, &lim)?;
+            emit(j, &r, || {
+                println!("+{} / -{} → {} (vérifiée)", r["added"], r["removed"], out.display());
+            });
+            0
         }
         Cmd::Split { file, size } => {
             let r = ops::split(&file, parse_size(&size)?)?;

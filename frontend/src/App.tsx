@@ -41,6 +41,7 @@ export default function App() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [recent, setRecent] = useState<string[]>(loadRecent());
   const [hover, setHover] = useState(false);
+  const [splitMib, setSplitMib] = useState("100");
   const L = (k: Key, v?: Record<string, string | number>) => t(lang, k, v);
 
   // Thème : applique et suit le système quand « auto ».
@@ -154,6 +155,30 @@ export default function App() {
     }));
   };
 
+  const EXT: Record<string, string> = { Zip: "zip", SevenZ: "7z", Tar: "tar", Gzip: "tar.gz", Xz: "tar.xz" };
+
+  /** Ajout / suppression : reconstruit une NOUVELLE archive (l'originale reste intacte). */
+  const doModify = async (add: string[], remove: string[]) => {
+    if (!opened) return;
+    const out = await api.pickSave(`${stem(opened.path)}-modified.${EXT[opened.format] ?? "zip"}`);
+    if (!out) return;
+    await run("opModify", opened.path, () => api.modify(opened.path, out, add, remove), (r) => ({
+      tone: "ok", text: `${L("okModify", { added: r.added, removed: r.removed })} → ${out}`,
+    }));
+  };
+  const doAddToArchive = async () => {
+    const p = await api.pickInputs(false);
+    if (p.length) await doModify(p, []);
+  };
+  const doSplit = async () => {
+    if (!opened) return;
+    const mib = Number(splitMib);
+    if (!Number.isFinite(mib) || mib < 1) return;
+    await run("opSplit", opened.path, () => api.split(opened.path, Math.floor(mib)), (r) => ({
+      tone: "ok", text: L("okSplit", { n: r.volumes.length }), lines: r.volumes,
+    }));
+  };
+
   const addInputs = async (dir: boolean) => {
     const p = await api.pickInputs(dir);
     if (p.length) setInputs((i) => [...new Set([...i, ...p])]);
@@ -246,14 +271,28 @@ export default function App() {
             <div className="actions">
               <button className="tool" disabled={disabled} onClick={doTest}>{L("test")}</button>
               <button className="tool" disabled={disabled} onClick={doDiagnose}>{L("diagnose")}</button>
+              <button className="tool" disabled={disabled} onClick={doAddToArchive}>{L("addToArchive")}</button>
               <input type="search" placeholder={L("search")} value={filter} onChange={(e) => setFilter(e.target.value)} />
             </div>
-            <p className="muted small">{L("repairHint")}</p>
+            <div className="actions">
+              <button className="tool" disabled={disabled} onClick={doSplit}>{L("split")}</button>
+              <label className="pref inline">{L("volumeSize")}
+                <input type="number" min={1} value={splitMib} onChange={(e) => setSplitMib(e.target.value)} style={{ width: 80 }} />
+              </label>
+            </div>
+            <p className="muted small">{L("repairHint")} {L("modifyHint")}</p>
             <table>
-              <thead><tr><th>{L("name")}</th><th className="num">{L("size")}</th></tr></thead>
+              <thead><tr><th>{L("name")}</th><th className="num">{L("size")}</th><th /></tr></thead>
               <tbody>
                 {shown.map((e) => (
-                  <tr key={e.name}><td>{e.name}</td><td className="num">{e.is_dir ? "—" : formatSize(e.size, lang)}</td></tr>
+                  <tr key={e.name}>
+                    <td>{e.name}</td>
+                    <td className="num">{e.is_dir ? "—" : formatSize(e.size, lang)}</td>
+                    <td className="num">
+                      <button className="link" disabled={disabled} aria-label={`${L("removeEntry")} ${e.name}`}
+                        onClick={() => doModify([], [e.name])}>{L("removeEntry")}</button>
+                    </td>
+                  </tr>
                 ))}
               </tbody>
             </table>

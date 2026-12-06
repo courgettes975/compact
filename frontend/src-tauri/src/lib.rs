@@ -56,6 +56,20 @@ async fn repair_archive(path: String, out: String) -> Result<Value, String> {
     blocking(move || ops::repair(&PathBuf::from(path), &PathBuf::from(out), &Limits::default())).await
 }
 
+#[tauri::command]
+async fn modify_archive(path: String, out: String, add: Vec<String>, remove: Vec<String>) -> Result<Value, String> {
+    blocking(move || {
+        let add: Vec<PathBuf> = add.into_iter().map(PathBuf::from).collect();
+        ops::modify(&PathBuf::from(path), &PathBuf::from(out), &add, &remove, &Limits::default())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn split_archive(path: String, size_mib: u64) -> Result<Value, String> {
+    blocking(move || ops::split(&PathBuf::from(path), size_mib.saturating_mul(1 << 20))).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -67,8 +81,11 @@ pub fn run() {
             diagnose_archive,
             extract_archive,
             create_archive,
-            repair_archive
+            repair_archive,
+            modify_archive,
+            split_archive
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de RLE Archive");
 }
+

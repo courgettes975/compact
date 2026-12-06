@@ -7,6 +7,7 @@
 pub mod error;
 pub mod format;
 pub mod limits;
+pub mod modify;
 pub mod path;
 pub mod ops;
 pub mod sevenz;
@@ -19,6 +20,7 @@ pub use error::{Error, Result};
 pub use format::{detect, detect_bytes, Format};
 pub use limits::Limits;
 pub use path::{safe_join, sanitize_entry_path};
+
 
 
 

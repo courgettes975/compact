@@ -8,7 +8,7 @@ vi.mock("./api", () => ({
   api: {
     detect: vi.fn(), list: vi.fn(), test: vi.fn(), diagnose: vi.fn(), extract: vi.fn(),
     create: vi.fn(), repair: vi.fn(), pickArchive: vi.fn(), pickFolder: vi.fn(),
-    pickInputs: vi.fn(), pickSave: vi.fn(),
+    pickInputs: vi.fn(), pickSave: vi.fn(), modify: vi.fn(), split: vi.fn(),
     onDrop: vi.fn(async (cb: (p: string[]) => void) => { dropCb = cb; return () => {}; }),
   },
 }));
@@ -172,6 +172,47 @@ describe("App", () => {
     await u.click(screen.getByRole("button", { name: "Ajouter des fichiers" }));
     await u.click(screen.getByRole("button", { name: "Créer l'archive" }));
     expect(m.create).not.toHaveBeenCalled();
+  });
+
+  it("suppression d'une entrée : nouvelle archive du même format, jamais l'originale", async () => {
+    openedApp();
+    m.pickSave.mockResolvedValue("C:\\data\\projet-modified.zip");
+    m.modify.mockResolvedValue({ format: "zip", added: 0, removed: 1, verified: true });
+    const u = userEvent.setup();
+    render(<App />);
+    await openArchive(u);
+    await u.click(screen.getByRole("button", { name: "Supprimer a.txt" }));
+    await waitFor(() => expect(m.modify).toHaveBeenCalledWith("C:\\data\\projet.zip", "C:\\data\\projet-modified.zip", [], ["a.txt"]));
+    expect(m.pickSave).toHaveBeenCalledWith("projet-modified.zip");
+    expect(await screen.findByText(/0 ajouté\(s\), 1 supprimé\(s\)/)).toBeInTheDocument();
+  });
+
+  it("ajout : fichiers choisis puis nouvelle archive ; annulation = aucun appel", async () => {
+    openedApp();
+    m.pickInputs.mockResolvedValue(["C:\\x\\n.txt"]);
+    m.pickSave.mockResolvedValueOnce(null).mockResolvedValueOnce("C:\\data\\projet-modified.zip");
+    m.modify.mockResolvedValue({ format: "zip", added: 1, removed: 0, verified: true });
+    const u = userEvent.setup();
+    render(<App />);
+    await openArchive(u);
+    await u.click(screen.getByRole("button", { name: "Ajouter à l'archive" }));
+    expect(m.modify).not.toHaveBeenCalled();
+    await u.click(screen.getByRole("button", { name: "Ajouter à l'archive" }));
+    await waitFor(() => expect(m.modify).toHaveBeenCalledWith("C:\\data\\projet.zip", "C:\\data\\projet-modified.zip", ["C:\\x\\n.txt"], []));
+  });
+
+  it("découpage en volumes : taille en Mio transmise", async () => {
+    openedApp();
+    m.split.mockResolvedValue({ volumes: ["C:\\data\\projet.zip.001", "C:\\data\\projet.zip.002"] });
+    const u = userEvent.setup();
+    render(<App />);
+    await openArchive(u);
+    const n = screen.getByLabelText("Mio par volume");
+    await u.clear(n);
+    await u.type(n, "50");
+    await u.click(screen.getByRole("button", { name: "Découper" }));
+    await waitFor(() => expect(m.split).toHaveBeenCalledWith("C:\\data\\projet.zip", 50));
+    expect(await screen.findByText("2 volume(s) créé(s)")).toBeInTheDocument();
   });
 
   it("boutons d'action bloqués pendant une opération", async () => {
