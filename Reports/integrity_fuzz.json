@@ -1,13 +1,13 @@
 {
  "seed": 20261206,
- "per_format": 150,
+ "per_format": 120,
  "false_positives": 0,
  "results": [
   {
    "fmt": "zip",
    "size": 41287,
-   "n": 150,
-   "detected": 150,
+   "n": 120,
+   "detected": 120,
    "ok_identical": 0,
    "false_positive": 0,
    "fp_examples": []
@@ -15,17 +15,17 @@
   {
    "fmt": "zip+pw",
    "size": 41437,
-   "n": 150,
-   "detected": 148,
-   "ok_identical": 2,
+   "n": 120,
+   "detected": 119,
+   "ok_identical": 1,
    "false_positive": 0,
    "fp_examples": []
   },
   {
    "fmt": "7z",
    "size": 40595,
-   "n": 150,
-   "detected": 150,
+   "n": 120,
+   "detected": 120,
    "ok_identical": 0,
    "false_positive": 0,
    "fp_examples": []
@@ -33,8 +33,8 @@
   {
    "fmt": "7z+pw",
    "size": 40728,
-   "n": 150,
-   "detected": 150,
+   "n": 120,
+   "detected": 120,
    "ok_identical": 0,
    "false_positive": 0,
    "fp_examples": []
@@ -42,27 +42,27 @@
   {
    "fmt": "tar",
    "size": 83968,
-   "n": 132,
-   "detected": 44,
-   "ok_identical": 2,
+   "n": 96,
+   "detected": 43,
+   "ok_identical": 1,
    "false_positive": 0,
    "fp_examples": [],
-   "format_limit_no_checksum": 86
+   "format_limit_no_checksum": 52
   },
   {
    "fmt": "tar.gz",
-   "size": 41554,
-   "n": 150,
-   "detected": 150,
+   "size": 41555,
+   "n": 120,
+   "detected": 120,
    "ok_identical": 0,
    "false_positive": 0,
    "fp_examples": []
   },
   {
    "fmt": "tar.xz",
-   "size": 41112,
-   "n": 150,
-   "detected": 150,
+   "size": 41116,
+   "n": 120,
+   "detected": 120,
    "ok_identical": 0,
    "false_positive": 0,
    "fp_examples": []

@@ -421,7 +421,7 @@
   "fixture": "N/A",
   "detail": "pas de fixture archive",
   "engine": "PASS",
-  "engine_detail": "kill brutal : entrées intactes, archive tronquée rejetée par `test`, diagnose sans plantage ; zip: partielle laissée (1163661 o), test rc=2 | 7z: partielle laissée (516929 o), test rc=2 (une archive partielle PEUT rester : impossible à nettoyer après un kill)"
+  "engine_detail": "kill brutal : entrées intactes, archive tronquée rejetée par `test`, diagnose sans plantage ; zip: partielle laissée (1442260 o), test rc=2 | 7z: partielle laissée (516906 o), test rc=2 (une archive partielle PEUT rester : impossible à nettoyer après un kill)"
  },
  {
   "id": "SEC-014",

@@ -57,7 +57,7 @@ RAR-001..020 : N/A (hors périmètre, décision utilisateur).
 | SEC-010 | Espace disque insuffisant | N/A | PASS | disque plein (tmpfs) : DISQUE-PLEIN OK (zip, 7z, tar.gz) |
 | SEC-011 | Collision de noms (casse) | PASS | PASS | extract rc=3, premier fichier préservé=True |
 | SEC-012 | Fichiers temporaires | N/A | PASS | TEMP vide après modify (ok + échec), extract --only, bench, split, lecture .001 |
-| SEC-013 | Interruption | N/A | PASS | kill brutal : entrées intactes, archive tronquée rejetée par `test`, diagnose sans plantage ; zip: partielle laissée (1163661 o), test rc=2 | 7z: partielle laissée (516929 o), test rc=2 (une archive partielle PEUT rester : impossible à nettoyer après un kill) |
+| SEC-013 | Interruption | N/A | PASS | kill brutal : entrées intactes, archive tronquée rejetée par `test`, diagnose sans plantage ; zip: partielle laissée (1442260 o), test rc=2 | 7z: partielle laissée (516906 o), test rc=2 (une archive partielle PEUT rester : impossible à nettoyer après un kill) |
 | SEC-014 | Opérations concurrentes | N/A | PASS | extractions concurrentes rc=[3, 3, 3, 3] (contenu identique, aucun écrasement) ; créations concurrentes rc=[2, 0, 2, 2] (un seul gagnant, archive valide) |
 | SEC-015 | Préservation de l'original (oracle ne modifie pas) | PASS | PASS | test rc=0, diagnose rc=0, extract rc=0, hashes 3/3, faux=[]; original inchangé après test/diagnose/extract/repair |
 | RAR-001 | (hors périmètre) | N/A | N/A | exclu par l'utilisateur |
