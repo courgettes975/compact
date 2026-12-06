@@ -42,6 +42,12 @@ export default function App() {
   const [recent, setRecent] = useState<string[]>(loadRecent());
   const [hover, setHover] = useState(false);
   const [splitMib, setSplitMib] = useState("100");
+  // Mot de passe : état React uniquement (jamais localStorage, historique ni journal).
+  const [password, setPassword] = useState("");
+  const [createPw, setCreatePw] = useState("");
+  const [prompt, setPrompt] = useState<{ path: string; wrong: boolean } | null>(null);
+  const [promptPw, setPromptPw] = useState("");
+  const pw = password || undefined;
   const L = (k: Key, v?: Record<string, string | number>) => t(lang, k, v);
 
   // Thème : applique et suit le système quand « auto ».
@@ -52,6 +58,14 @@ export default function App() {
     mq?.addEventListener?.("change", apply);
     return () => mq?.removeEventListener?.("change", apply);
   }, [themePref]);
+
+  /** Message lisible ; les erreurs de mot de passe sont des codes, jamais le secret. */
+  const errText = (e: unknown) => {
+    const s = String(e);
+    if (s.includes("WRONG_PASSWORD")) return t(lang, "pwWrong");
+    if (s.includes("PASSWORD_REQUIRED")) return t(lang, "pwRequired");
+    return s;
+  };
 
   const record = (op: Key, target: string, ok: boolean, detail: string) =>
     setJobs((j) => [{ id: Date.now() + j.length, op, target, ok, detail, at: new Date().toLocaleTimeString() }, ...j].slice(0, 100));
@@ -67,7 +81,7 @@ export default function App() {
       record(op, target, n.tone !== "err", n.text);
       return r;
     } catch (e) {
-      const text = String(e);
+      const text = errText(e);
       setNotice({ tone: "err", text: `${L("error")} : ${text}` });
       record(op, target, false, text);
       return undefined;
@@ -76,11 +90,14 @@ export default function App() {
     }
   }
 
-  const openArchive = useCallback(async (path: string) => {
+  const openArchive = useCallback(async (path: string, pwd?: string) => {
     setBusy({ op: "opOpen", target: path });
     setNotice(null);
     try {
-      const [format, entries] = await Promise.all([api.detect(path), api.list(path)]);
+      const [format, entries] = await Promise.all([api.detect(path), api.list(path, pwd)]);
+      setPassword(pwd ?? "");
+      setPrompt(null);
+      setPromptPw("");
       setOpened({ path, format, entries });
       setFilter("");
       setView("archive");
@@ -90,8 +107,12 @@ export default function App() {
         return next;
       });
     } catch (e) {
-      setNotice({ tone: "err", text: `${t(lang, "error")} : ${String(e)}` });
-      setJobs((j) => [{ id: Date.now() + j.length, op: "opOpen" as Key, target: path, ok: false, detail: String(e), at: new Date().toLocaleTimeString() }, ...j]);
+      const s = String(e);
+      const needPw = s.includes("PASSWORD_REQUIRED") || s.includes("WRONG_PASSWORD");
+      const text = s.includes("WRONG_PASSWORD") ? t(lang, "pwWrong") : s.includes("PASSWORD_REQUIRED") ? t(lang, "pwRequired") : s;
+      if (needPw) { setPrompt({ path, wrong: s.includes("WRONG_PASSWORD") }); setPromptPw(""); }
+      setNotice({ tone: "err", text: `${t(lang, "error")} : ${text}` });
+      setJobs((j) => [{ id: Date.now() + j.length, op: "opOpen" as Key, target: path, ok: false, detail: text, at: new Date().toLocaleTimeString() }, ...j]);
     } finally {
       setBusy(null);
     }
@@ -119,20 +140,20 @@ export default function App() {
     const folder = await api.pickFolder();
     if (!folder) return;
     const dest = joinPath(folder, stem(opened.path));
-    await run("opExtract", opened.path, () => api.extract(opened.path, dest), (r) => ({
+    await run("opExtract", opened.path, () => api.extract(opened.path, dest, pw), (r) => ({
       tone: r.rejected.length ? "warn" : "ok",
       text: L("okExtract", { files: r.files }) + ` → ${dest}`,
       lines: r.rejected.length ? [L("rejected"), ...r.rejected.map(([n, why]) => `${n} — ${why}`)] : undefined,
     }));
   };
 
-  const doTest = () => opened && run("opTest", opened.path, () => api.test(opened.path), (r) => ({
+  const doTest = () => opened && run("opTest", opened.path, () => api.test(opened.path, pw), (r) => ({
     tone: r.ok ? "ok" : "err",
     text: r.ok ? L("okTest", { entries: r.entries }) : L("failTest"),
     lines: r.failed.map(([n, e]) => `${n} — ${e}`),
   }));
 
-  const doDiagnose = () => opened && run("opDiagnose", opened.path, () => api.diagnose(opened.path), (d) => ({
+  const doDiagnose = () => opened && run("opDiagnose", opened.path, () => api.diagnose(opened.path, pw), (d) => ({
     tone: d.intact ? "ok" : "warn",
     text: `${d.format} : ${d.intact ? L("diagIntact") : L("diagDamaged")} (${d.overall})`,
     lines: [...d.issues, ...(!d.intact && !d.repairable ? [L("diagUnrepairable")] : [])],
@@ -140,7 +161,7 @@ export default function App() {
 
   const doRepair = async () => {
     if (!opened) return;
-    const d = await run("opDiagnose", opened.path, () => api.diagnose(opened.path), (x) => ({
+    const d = await run("opDiagnose", opened.path, () => api.diagnose(opened.path, pw), (x) => ({
       tone: x.intact ? "ok" : "warn",
       text: `${x.format} : ${x.intact ? L("diagIntact") : L("diagDamaged")} (${x.overall})`,
       lines: [...x.issues, ...(!x.intact && !x.repairable ? [L("diagUnrepairable")] : [])],
@@ -148,7 +169,7 @@ export default function App() {
     if (!d || d.intact || !d.repairable) return;
     const out = await api.pickSave(`${stem(opened.path)}-repaired.zip`);
     if (!out) return;
-    await run("opRepair", opened.path, () => api.repair(opened.path, out), (r) => ({
+    await run("opRepair", opened.path, () => api.repair(opened.path, out, pw), (r) => ({
       tone: r.written > 0 && r.output_verified ? "ok" : "warn",
       text: `${L("repaired", { written: r.written })} — ${r.output_verified ? L("repairedVerified") : L("repairedUnverified")} → ${out}`,
       lines: r.skipped.map(([n, why]) => `${n} — ${why}`),
@@ -162,7 +183,7 @@ export default function App() {
     if (!opened) return;
     const out = await api.pickSave(`${stem(opened.path)}-modified.${EXT[opened.format] ?? "zip"}`);
     if (!out) return;
-    await run("opModify", opened.path, () => api.modify(opened.path, out, add, remove), (r) => ({
+    await run("opModify", opened.path, () => api.modify(opened.path, out, add, remove, pw), (r) => ({
       tone: "ok", text: `${L("okModify", { added: r.added, removed: r.removed })} → ${out}`,
     }));
   };
@@ -189,10 +210,11 @@ export default function App() {
     const first = stem(inputs[0]) || "archive";
     const out = await api.pickSave(`${first}.${format}`);
     if (!out) return;
-    const r = await run("opCreate", out, () => api.create(out, inputs, format), (x) => ({
+    const cpw = !format.startsWith("tar") && createPw ? createPw : undefined;
+    const r = await run("opCreate", out, () => api.create(out, inputs, format, cpw), (x) => ({
       tone: "ok", text: `${L("okCreate", { files: x.files })} → ${out}`,
     }));
-    if (r) { setInputs([]); }
+    if (r) { setInputs([]); setCreatePw(""); }
   };
 
   const shown = useMemo(() => {
@@ -244,6 +266,17 @@ export default function App() {
             )}
             <button className="close" onClick={() => setNotice(null)} aria-label={L("close")}>×</button>
           </div>
+        )}
+
+        {prompt && (
+          <form className="notice warn" onSubmit={(e) => { e.preventDefault(); if (promptPw) void openArchive(prompt.path, promptPw); }}>
+            <strong>{prompt.wrong ? L("pwWrong") : L("pwRequired")}</strong>{" "}
+            <label className="pref inline">{L("password")}
+              <input type="password" autoComplete="off" value={promptPw} onChange={(e) => setPromptPw(e.target.value)} autoFocus />
+            </label>
+            <button className="tool" type="submit" disabled={disabled || !promptPw}>{L("unlock")}</button>
+            <button className="close" type="button" onClick={() => { setPrompt(null); setPromptPw(""); }} aria-label={L("close")}>×</button>
+          </form>
         )}
 
         {view === "home" && (
@@ -310,7 +343,12 @@ export default function App() {
                   {FORMATS.map((f) => <option key={f} value={f}>{f}</option>)}
                 </select>
               </label>
+              <label className="pref inline">{L("password")}
+                <input type="password" autoComplete="off" value={createPw} disabled={format.startsWith("tar")}
+                  onChange={(e) => setCreatePw(e.target.value)} />
+              </label>
             </div>
+            <p className="muted small">{L("pwCreateHint")} {L("pwMemory")}</p>
             {inputs.length === 0 ? <p className="drop">{hover ? L("dropHere") : L("noInputs")}</p> : (
               <ul className="list">
                 {inputs.map((p) => (

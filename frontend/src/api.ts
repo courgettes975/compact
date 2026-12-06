@@ -14,16 +14,20 @@ export type CreateFormat = "zip" | "7z" | "tar" | "tar.gz" | "tar.xz";
 
 export const api = {
   detect: (path: string) => invoke<string>("detect_format", { path }),
-  list: (path: string) => invoke<Entry[]>("list_archive", { path }),
-  test: (path: string) => invoke<TestResult>("test_archive", { path }),
-  diagnose: (path: string) => invoke<Diagnosis>("diagnose_archive", { path }),
-  extract: (path: string, dest: string) => invoke<ExtractResult>("extract_archive", { path, dest }),
-  create: (out: string, inputs: string[], format: CreateFormat) =>
-    invoke<{ files: number; out: string }>("create_archive", { out, inputs, format }),
-  repair: (path: string, out: string) => invoke<RepairResult>("repair_archive", { path, out }),
+  // `password` : en mémoire seulement, transmis au backend pour l'opération, jamais stocké ni journalisé.
+  // Erreurs de mot de passe : chaînes stables "PASSWORD_REQUIRED" / "WRONG_PASSWORD".
+  list: (path: string, password?: string) => invoke<Entry[]>("list_archive", { path, password }),
+  test: (path: string, password?: string) => invoke<TestResult>("test_archive", { path, password }),
+  diagnose: (path: string, password?: string) => invoke<Diagnosis>("diagnose_archive", { path, password }),
+  extract: (path: string, dest: string, password?: string) =>
+    invoke<ExtractResult>("extract_archive", { path, dest, password }),
+  create: (out: string, inputs: string[], format: CreateFormat, password?: string) =>
+    invoke<{ files: number; out: string }>("create_archive", { out, inputs, format, password }),
+  repair: (path: string, out: string, password?: string) =>
+    invoke<RepairResult>("repair_archive", { path, out, password }),
 
-  modify: (path: string, out: string, add: string[], remove: string[]) =>
-    invoke<{ format: string; added: number; removed: number; verified: boolean }>("modify_archive", { path, out, add, remove }),
+  modify: (path: string, out: string, add: string[], remove: string[], password?: string) =>
+    invoke<{ format: string; added: number; removed: number; verified: boolean }>("modify_archive", { path, out, add, remove, password }),
   split: (path: string, sizeMib: number) => invoke<{ volumes: string[] }>("split_archive", { path, sizeMib }),
 
   pickArchive: async (): Promise<string | null> => {

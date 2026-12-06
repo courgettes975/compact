@@ -3,15 +3,26 @@
 //! pas de réparation 7z (diagnostic seulement, comme prévu par la roadmap).
 
 use crate::zip_repair::Status;
-use crate::{sanitize_entry_path, Error, Limits, Result};
+use crate::secret::non_empty;
+use crate::{sanitize_entry_path, Error, Limits, Result, Secret};
 use serde::Serialize;
+use sevenz_rust2::encoder_options::{AesEncoderOptions, Lzma2Options};
 use sevenz_rust2::{ArchiveEntry, ArchiveReader, ArchiveWriter, Password};
+use std::cell::Cell;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 fn e7(e: sevenz_rust2::Error) -> Error {
-    Error::Archive(e.to_string())
+    match e {
+        sevenz_rust2::Error::PasswordRequired => Error::PasswordRequired,
+        sevenz_rust2::Error::MaybeBadPassword(_) => Error::WrongPassword,
+        other => Error::Archive(other.to_string()),
+    }
+}
+
+fn pwd(pw: Option<&Secret>) -> Password {
+    non_empty(pw).map(|p| Password::new(p.expose())).unwrap_or_else(Password::empty)
 }
 
 #[derive(Debug, Serialize)]
@@ -21,8 +32,8 @@ pub struct SevenZEntry {
     pub is_dir: bool,
 }
 
-pub fn list(path: &Path) -> Result<Vec<SevenZEntry>> {
-    let r = ArchiveReader::open(path, Password::empty()).map_err(e7)?;
+pub fn list(path: &Path, pw: Option<&Secret>) -> Result<Vec<SevenZEntry>> {
+    let r = ArchiveReader::open(path, pwd(pw)).map_err(e7)?;
     Ok(r.archive()
         .files
         .iter()
@@ -50,9 +61,16 @@ fn add<W: Write + io::Seek>(w: &mut ArchiveWriter<W>, full: &Path, name: &str, n
 }
 
 /// Crée un 7z (LZMA2). `out` ne doit pas exister. Renvoie le nombre de fichiers.
-pub fn create(out: &Path, inputs: &[PathBuf]) -> Result<u64> {
+pub fn create(out: &Path, inputs: &[PathBuf], pw: Option<&Secret>) -> Result<u64> {
     let f = OpenOptions::new().write(true).read(true).create_new(true).open(out)?;
     let mut w = ArchiveWriter::new(f).map_err(e7)?;
+    if let Some(p) = non_empty(pw) {
+        // AES-256 + LZMA2 ; l'en-tête est chiffré (noms de fichiers masqués).
+        w.set_content_methods(vec![
+            AesEncoderOptions::new(Password::new(p.expose())).into(),
+            Lzma2Options::from_level(6).into(),
+        ]);
+    }
     let mut n = 0;
     for p in inputs {
         let name = p.file_name().ok_or(Error::Archive("entrée sans nom".into()))?.to_string_lossy().into_owned();
@@ -85,9 +103,23 @@ fn copy_limited<R: Read + ?Sized, W: Write>(r: &mut R, w: &mut W, budget: u64) -
     }
 }
 
+/// Écrivain qui note si l'échec vient de l'ÉCRITURE (disque) et non du décodage.
+struct FlagWriter<'a, W: Write> {
+    w: W,
+    failed: &'a Cell<bool>,
+}
+impl<W: Write> Write for FlagWriter<'_, W> {
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        self.w.write(b).inspect_err(|_| self.failed.set(true))
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.w.flush().inspect_err(|_| self.failed.set(true))
+    }
+}
+
 /// Extraction sûre (mêmes garanties que le ZIP).
-pub fn extract(archive: &Path, dest: &Path, limits: &Limits) -> Result<SevenZExtract> {
-    let mut rd = ArchiveReader::open(archive, Password::empty()).map_err(e7)?;
+pub fn extract(archive: &Path, dest: &Path, limits: &Limits, pw: Option<&Secret>) -> Result<SevenZExtract> {
+    let mut rd = ArchiveReader::open(archive, pwd(pw)).map_err(e7)?;
     limits.check_files(rd.archive().files.len() as u64)?;
     fs::create_dir_all(dest)?;
     let mut rep = SevenZExtract::default();
@@ -124,15 +156,27 @@ pub fn extract(archive: &Path, dest: &Path, limits: &Limits) -> Result<SevenZExt
             Err(e) => return Err(e.into()),
         };
         let budget = limits.max_total_bytes.saturating_sub(rep.bytes);
-        match copy_limited(reader, &mut out, budget) {
+        let write_failed = Cell::new(false);
+        let mut fw = FlagWriter { w: &mut out, failed: &write_failed };
+        match copy_limited(reader, &mut fw, budget) {
             Ok(n) => {
                 rep.bytes += n;
                 rep.files += 1;
                 Ok(true)
             }
             Err(e) => {
-                fatal = Some(e);
-                Ok(false)
+                // ne jamais laisser un fichier partiel/illisible
+                drop(out);
+                let _ = fs::remove_file(&target);
+                match e {
+                    // échec de LECTURE/décodage : la bibliothèque le requalifie en mot de passe
+                    // incorrect si l'archive est chiffrée.
+                    Error::Io(ioe) if !write_failed.get() => Err(ioe.into()),
+                    other => {
+                        fatal = Some(other);
+                        Ok(false)
+                    }
+                }
             }
         }
     });
@@ -151,10 +195,14 @@ pub struct SevenZTest {
 }
 
 /// Décode tout le contenu (CRC vérifiés par la bibliothèque) sans rien écrire.
-pub fn test(path: &Path, limits: &Limits) -> Result<SevenZTest> {
-    let mut rd = match ArchiveReader::open(path, Password::empty()) {
+pub fn test(path: &Path, limits: &Limits, pw: Option<&Secret>) -> Result<SevenZTest> {
+    let mut rd = match ArchiveReader::open(path, pwd(pw)) {
         Ok(r) => r,
-        Err(e) => return Ok(SevenZTest { ok: false, error: Some(e.to_string()), files_read: 0 }),
+        Err(e) => match e7(e) {
+            // mot de passe absent/incorrect : erreur distincte, pas « archive corrompue »
+            pe @ (Error::PasswordRequired | Error::WrongPassword) => return Err(pe),
+            other => return Ok(SevenZTest { ok: false, error: Some(other.to_string()), files_read: 0 }),
+        },
     };
     let mut n = 0u64;
     let mut total = 0u64;
@@ -174,6 +222,7 @@ pub fn test(path: &Path, limits: &Limits) -> Result<SevenZTest> {
     });
     Ok(match res {
         Ok(()) => SevenZTest { ok: true, error: None, files_read: n },
+        Err(sevenz_rust2::Error::MaybeBadPassword(_)) => return Err(Error::WrongPassword),
         Err(e) => SevenZTest { ok: false, error: Some(e.to_string()), files_read: n },
     })
 }
@@ -193,7 +242,7 @@ pub struct SevenZDiagnosis {
 
 /// Diagnostic en lecture seule : en-tête de départ, en-tête suivant, puis décodage complet.
 /// Aucune réparation 7z n'est tentée (hors périmètre Phase 03).
-pub fn diagnose(path: &Path, limits: &Limits) -> Result<SevenZDiagnosis> {
+pub fn diagnose(path: &Path, limits: &Limits, pw: Option<&Secret>) -> Result<SevenZDiagnosis> {
     let b = fs::read(path)?;
     let mut d = SevenZDiagnosis {
         size: b.len() as u64,
@@ -231,7 +280,7 @@ pub fn diagnose(path: &Path, limits: &Limits) -> Result<SevenZDiagnosis> {
         _ => d.issues.push("en-tête suivant hors du fichier (archive tronquée ?)".into()),
     }
     if d.start_header_crc_ok && d.next_header_in_bounds && d.next_header_crc_ok {
-        let t = test(path, limits)?;
+        let t = test(path, limits, pw)?;
         if !t.ok {
             d.issues.push(format!("décodage des données en échec : {}", t.error.clone().unwrap_or_default()));
         }
@@ -261,11 +310,11 @@ const MAX_RETRIES: usize = 500;
 /// Reconstruit une nouvelle archive 7z avec les seuls fichiers dont le CRC a été vérifié.
 /// Exige un en-tête lisible (sinon `Unrecoverable`). Dans un bloc solide, tout ce qui suit
 /// le point de corruption est perdu. L'original n'est jamais modifié ; `dst` ne doit pas exister.
-pub fn repair(src: &Path, dst: &Path, limits: &Limits) -> Result<SevenZRepair> {
+pub fn repair(src: &Path, dst: &Path, limits: &Limits, pw: Option<&Secret>) -> Result<SevenZRepair> {
     if dst.exists() {
         return Err(Error::Archive("la destination existe déjà (jamais écrasée)".into()));
     }
-    let mut rd = match ArchiveReader::open(src, Password::empty()) {
+    let mut rd = match ArchiveReader::open(src, pwd(pw)) {
         Ok(r) => r,
         Err(e) => {
             return Ok(SevenZRepair {
@@ -378,11 +427,11 @@ pub fn repair(src: &Path, dst: &Path, limits: &Limits) -> Result<SevenZRepair> {
     }
     let mut inputs: Vec<PathBuf> = fs::read_dir(stage.path())?.map(|e| e.map(|e| e.path())).collect::<io::Result<_>>()?;
     inputs.sort();
-    if let Err(e) = create(dst, &inputs) {
+    if let Err(e) = create(dst, &inputs, pw) {
         let _ = fs::remove_file(dst);
         return Err(e);
     }
-    let verified = test(dst, limits).map(|t| t.ok && t.files_read as usize == total as usize).unwrap_or(false);
+    let verified = test(dst, limits, pw).map(|t| t.ok && t.files_read as usize == total as usize).unwrap_or(false);
     let overall = if verified && pass1_err.is_none() && skipped.is_empty() && total as usize == files_total {
         Status::Intact
     } else if verified {
@@ -411,7 +460,7 @@ mod tests {
             fs::write(s.join(format!("f{i}.bin")), mk(i + 1)).unwrap();
         }
         let z = d.path().join("o.7z");
-        create(&z, std::slice::from_ref(&s)).unwrap();
+        create(&z, std::slice::from_ref(&s), None).unwrap();
         // corrompt le milieu des données (après l'en-tête de départ, avant l'en-tête final)
         let mut b = fs::read(&z).unwrap();
         let mid = 32 + 9000 * 2 + 4000;
@@ -420,21 +469,21 @@ mod tests {
         }
         fs::write(&z, &b).unwrap();
         let before = fs::read(&z).unwrap();
-        assert!(!test(&z, &Limits::default()).unwrap().ok);
+        assert!(!test(&z, &Limits::default(), None).unwrap().ok);
         let out = d.path().join("fixed.7z");
-        let r = repair(&z, &out, &Limits::default()).unwrap();
+        let r = repair(&z, &out, &Limits::default(), None).unwrap();
         assert!(r.written >= 1 && r.written < 4, "{r:?}");
         assert!(r.output_verified, "{r:?}");
         assert_eq!(r.overall, Status::PartiallyRecovered);
         assert_eq!(fs::read(&z).unwrap(), before, "original modifié");
         // les fichiers récupérés sont identiques aux sources
         let x = d.path().join("x");
-        extract(&out, &x, &Limits::default()).unwrap();
+        extract(&out, &x, &Limits::default(), None).unwrap();
         for e in fs::read_dir(x.join("src")).unwrap() {
             let e = e.unwrap();
             assert_eq!(fs::read(e.path()).unwrap(), fs::read(s.join(e.file_name())).unwrap());
         }
-        assert!(repair(&z, &out, &Limits::default()).is_err(), "ne doit pas écraser");
+        assert!(repair(&z, &out, &Limits::default(), None).is_err(), "ne doit pas écraser");
     }
 
     #[test]
@@ -443,7 +492,7 @@ mod tests {
         let z = d.path().join("g.7z");
         fs::write(&z, vec![7u8; 400]).unwrap();
         let out = d.path().join("o.7z");
-        let r = repair(&z, &out, &Limits::default()).unwrap();
+        let r = repair(&z, &out, &Limits::default(), None).unwrap();
         assert_eq!(r.overall, Status::Unrecoverable);
         assert!(!out.exists());
     }
@@ -461,10 +510,10 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let s = src(d.path());
         let z = d.path().join("o.7z");
-        assert_eq!(create(&z, &[s]).unwrap(), 2);
-        assert_eq!(diagnose(&z, &Limits::default()).unwrap().overall, Status::Intact);
+        assert_eq!(create(&z, &[s], None).unwrap(), 2);
+        assert_eq!(diagnose(&z, &Limits::default(), None).unwrap().overall, Status::Intact);
         let out = d.path().join("out");
-        let r = extract(&z, &out, &Limits::default()).unwrap();
+        let r = extract(&z, &out, &Limits::default(), None).unwrap();
         assert_eq!(r.files, 2);
         assert_eq!(fs::read(out.join("src/a.txt")).unwrap(), b"bonjour 7z");
         assert_eq!(fs::read(out.join("src/sub/b.bin")).unwrap(), vec![9u8; 20000]);
@@ -474,17 +523,17 @@ mod tests {
     fn detects_header_damage() {
         let d = tempfile::tempdir().unwrap();
         let z = d.path().join("o.7z");
-        create(&z, &[src(d.path())]).unwrap();
+        create(&z, &[src(d.path())], None).unwrap();
         let orig = fs::read(&z).unwrap();
 
         let mut b = orig.clone();
         b[12..32].fill(0xFF); // en-tête de départ
         fs::write(&z, &b).unwrap();
-        let g = diagnose(&z, &Limits::default()).unwrap();
+        let g = diagnose(&z, &Limits::default(), None).unwrap();
         assert!(!g.start_header_crc_ok && g.overall == Status::Corrupted);
 
         fs::write(&z, &orig[..orig.len() * 6 / 10]).unwrap(); // tronquée
-        let g = diagnose(&z, &Limits::default()).unwrap();
+        let g = diagnose(&z, &Limits::default(), None).unwrap();
         assert!(!g.next_header_in_bounds || !g.start_header_crc_ok || !g.next_header_crc_ok);
         assert_ne!(g.overall, Status::Intact);
     }
@@ -494,6 +543,6 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let z = d.path().join("g.7z");
         fs::write(&z, vec![1u8; 500]).unwrap();
-        assert_eq!(diagnose(&z, &Limits::default()).unwrap().overall, Status::Unrecoverable);
+        assert_eq!(diagnose(&z, &Limits::default(), None).unwrap().overall, Status::Unrecoverable);
     }
 }

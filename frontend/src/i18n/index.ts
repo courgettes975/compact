@@ -23,6 +23,10 @@ const dict = {
     opModify: "Modification", opSplit: "Découpage",
     okModify: "{added} ajouté(s), {removed} supprimé(s) → nouvelle archive vérifiée", okSplit: "{n} volume(s) créé(s)",
     modifyHint: "Une NOUVELLE archive est créée ; l'originale reste intacte.",
+    password: "Mot de passe", pwRequired: "Cette archive est chiffrée : mot de passe requis.",
+    pwWrong: "Mot de passe incorrect (ou données chiffrées corrompues).", unlock: "Déverrouiller",
+    pwCreateHint: "Chiffrement AES-256 (zip, 7z). Non disponible pour les formats tar.",
+    pwMemory: "Le mot de passe reste en mémoire le temps de la session et n'est jamais enregistré.",
   },
   en: {
     appName: "RLE Archive", home: "Home", recent: "Recent archives", tasks: "Tasks", history: "History",
@@ -46,6 +50,10 @@ const dict = {
     opModify: "Modification", opSplit: "Splitting",
     okModify: "{added} added, {removed} deleted → new verified archive", okSplit: "{n} volume(s) created",
     modifyHint: "A NEW archive is created; the original stays untouched.",
+    password: "Password", pwRequired: "This archive is encrypted: password required.",
+    pwWrong: "Wrong password (or corrupted encrypted data).", unlock: "Unlock",
+    pwCreateHint: "AES-256 encryption (zip, 7z). Not available for tar formats.",
+    pwMemory: "The password stays in memory for this session only and is never saved.",
   },
 } as const;
 

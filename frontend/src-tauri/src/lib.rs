@@ -2,7 +2,7 @@
 //! est dans le moteur, pas ici) et s'exécute hors du fil de l'interface.
 //! Les chemins viennent de l'utilisateur (sélecteur de fichiers / glisser-déposer).
 
-use rle_core::{ops, Limits};
+use rle_core::{ops, Error, Limits, Secret};
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -14,7 +14,17 @@ where
     tauri::async_runtime::spawn_blocking(f)
         .await
         .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+        .map_err(|e| match e {
+            // codes stables lus par l'interface ; jamais le mot de passe lui-même
+            Error::PasswordRequired => "PASSWORD_REQUIRED".to_string(),
+            Error::WrongPassword => "WRONG_PASSWORD".to_string(),
+            other => other.to_string(),
+        })
+}
+
+/// Le mot de passe n'existe côté Rust que dans un `Secret` (effacé à la libération).
+fn secret(password: Option<String>) -> Option<Secret> {
+    password.filter(|p| !p.is_empty()).map(Secret::new)
 }
 
 #[tauri::command]
@@ -23,44 +33,44 @@ fn detect_format(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn list_archive(path: String) -> Result<Value, String> {
-    blocking(move || ops::list(&PathBuf::from(path))).await
+async fn list_archive(path: String, password: Option<String>) -> Result<Value, String> {
+    blocking(move || ops::list(&PathBuf::from(path), secret(password).as_ref())).await
 }
 
 #[tauri::command]
-async fn test_archive(path: String) -> Result<Value, String> {
-    blocking(move || ops::test(&PathBuf::from(path), &Limits::default())).await
+async fn test_archive(path: String, password: Option<String>) -> Result<Value, String> {
+    blocking(move || ops::test(&PathBuf::from(path), &Limits::default(), secret(password).as_ref())).await
 }
 
 #[tauri::command]
-async fn diagnose_archive(path: String) -> Result<Value, String> {
-    blocking(move || ops::diagnose(&PathBuf::from(path), &Limits::default())).await
+async fn diagnose_archive(path: String, password: Option<String>) -> Result<Value, String> {
+    blocking(move || ops::diagnose(&PathBuf::from(path), &Limits::default(), secret(password).as_ref())).await
 }
 
 #[tauri::command]
-async fn extract_archive(path: String, dest: String) -> Result<Value, String> {
-    blocking(move || ops::extract(&PathBuf::from(path), &PathBuf::from(dest), &Limits::default())).await
+async fn extract_archive(path: String, dest: String, password: Option<String>) -> Result<Value, String> {
+    blocking(move || ops::extract(&PathBuf::from(path), &PathBuf::from(dest), &Limits::default(), secret(password).as_ref())).await
 }
 
 #[tauri::command]
-async fn create_archive(out: String, inputs: Vec<String>, format: String) -> Result<Value, String> {
+async fn create_archive(out: String, inputs: Vec<String>, format: String, password: Option<String>) -> Result<Value, String> {
     blocking(move || {
         let inputs: Vec<PathBuf> = inputs.into_iter().map(PathBuf::from).collect();
-        ops::create(&PathBuf::from(out), &inputs, &format)
+        ops::create(&PathBuf::from(out), &inputs, &format, secret(password).as_ref())
     })
     .await
 }
 
 #[tauri::command]
-async fn repair_archive(path: String, out: String) -> Result<Value, String> {
-    blocking(move || ops::repair(&PathBuf::from(path), &PathBuf::from(out), &Limits::default())).await
+async fn repair_archive(path: String, out: String, password: Option<String>) -> Result<Value, String> {
+    blocking(move || ops::repair(&PathBuf::from(path), &PathBuf::from(out), &Limits::default(), secret(password).as_ref())).await
 }
 
 #[tauri::command]
-async fn modify_archive(path: String, out: String, add: Vec<String>, remove: Vec<String>) -> Result<Value, String> {
+async fn modify_archive(path: String, out: String, add: Vec<String>, remove: Vec<String>, password: Option<String>) -> Result<Value, String> {
     blocking(move || {
         let add: Vec<PathBuf> = add.into_iter().map(PathBuf::from).collect();
-        ops::modify(&PathBuf::from(path), &PathBuf::from(out), &add, &remove, &Limits::default())
+        ops::modify(&PathBuf::from(path), &PathBuf::from(out), &add, &remove, &Limits::default(), secret(password).as_ref())
     })
     .await
 }

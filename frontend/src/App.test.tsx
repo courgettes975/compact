@@ -80,7 +80,7 @@ describe("App", () => {
     await waitFor(() => expect(dropCb).toBeDefined());
     dropCb!(["C:\\data\\projet.zip"]);
     await screen.findByText("projet.zip");
-    expect(m.list).toHaveBeenCalledWith("C:\\data\\projet.zip");
+    expect(m.list).toHaveBeenCalledWith("C:\\data\\projet.zip", undefined);
   });
 
   it("erreur à l'ouverture : message visible, on reste sur l'accueil", async () => {
@@ -102,7 +102,7 @@ describe("App", () => {
     render(<App />);
     await openArchive(u);
     await u.click(screen.getByRole("button", { name: "Extraire" }));
-    await waitFor(() => expect(m.extract).toHaveBeenCalledWith("C:\\data\\projet.zip", "C:\\out\\projet"));
+    await waitFor(() => expect(m.extract).toHaveBeenCalledWith("C:\\data\\projet.zip", "C:\\out\\projet", undefined));
     expect(await screen.findByText(/\.\.\/evil\.txt — chemin refusé/)).toBeInTheDocument();
     expect(screen.getByText("Entrées refusées par la sécurité")).toBeInTheDocument();
   });
@@ -127,7 +127,7 @@ describe("App", () => {
     render(<App />);
     await openArchive(u);
     await u.click(screen.getByRole("button", { name: "Réparer" }));
-    await waitFor(() => expect(m.repair).toHaveBeenCalledWith("C:\\data\\projet.zip", "C:\\data\\projet-repaired.zip"));
+    await waitFor(() => expect(m.repair).toHaveBeenCalledWith("C:\\data\\projet.zip", "C:\\data\\projet-repaired.zip", undefined));
     expect(m.pickSave).toHaveBeenCalledWith("projet-repaired.zip");
     expect(await screen.findByText(/2 fichier\(s\) récupéré\(s\) — archive de sortie vérifiée/)).toBeInTheDocument();
   });
@@ -157,7 +157,7 @@ describe("App", () => {
     expect(m.pickInputs).toHaveBeenNthCalledWith(2, true);
     await u.selectOptions(screen.getByLabelText("Format de l'archive"), "tar.gz");
     await u.click(screen.getByRole("button", { name: "Créer l'archive" }));
-    await waitFor(() => expect(m.create).toHaveBeenCalledWith("C:\\out\\a.tar.gz", ["C:\\docs\\a.txt", "C:\\docs\\dossier"], "tar.gz"));
+    await waitFor(() => expect(m.create).toHaveBeenCalledWith("C:\\out\\a.tar.gz", ["C:\\docs\\a.txt", "C:\\docs\\dossier"], "tar.gz", undefined));
     await u.click(screen.getByRole("button", { name: "Historique" }));
     const item = (await screen.findByText("Création")).closest("li")!;
     expect(within(item).getByText(/2 fichier\(s\) archivé\(s\)/)).toBeInTheDocument();
@@ -182,7 +182,7 @@ describe("App", () => {
     render(<App />);
     await openArchive(u);
     await u.click(screen.getByRole("button", { name: "Supprimer a.txt" }));
-    await waitFor(() => expect(m.modify).toHaveBeenCalledWith("C:\\data\\projet.zip", "C:\\data\\projet-modified.zip", [], ["a.txt"]));
+    await waitFor(() => expect(m.modify).toHaveBeenCalledWith("C:\\data\\projet.zip", "C:\\data\\projet-modified.zip", [], ["a.txt"], undefined));
     expect(m.pickSave).toHaveBeenCalledWith("projet-modified.zip");
     expect(await screen.findByText(/0 ajouté\(s\), 1 supprimé\(s\)/)).toBeInTheDocument();
   });
@@ -198,7 +198,7 @@ describe("App", () => {
     await u.click(screen.getByRole("button", { name: "Ajouter à l'archive" }));
     expect(m.modify).not.toHaveBeenCalled();
     await u.click(screen.getByRole("button", { name: "Ajouter à l'archive" }));
-    await waitFor(() => expect(m.modify).toHaveBeenCalledWith("C:\\data\\projet.zip", "C:\\data\\projet-modified.zip", ["C:\\x\\n.txt"], []));
+    await waitFor(() => expect(m.modify).toHaveBeenCalledWith("C:\\data\\projet.zip", "C:\\data\\projet-modified.zip", ["C:\\x\\n.txt"], [], undefined));
   });
 
   it("découpage en volumes : taille en Mio transmise", async () => {
@@ -228,5 +228,60 @@ describe("App", () => {
     release();
     expect(await screen.findByText("Archive saine (3 éléments)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Extraire" })).toBeEnabled();
+  });
+
+  it("archive chiffrée : demande du mot de passe, puis ouverture et opérations avec ce mot de passe", async () => {
+    m.pickArchive.mockResolvedValue("C:\\data\\secret.7z");
+    m.detect.mockResolvedValue("SevenZ");
+    m.list.mockRejectedValueOnce("PASSWORD_REQUIRED").mockRejectedValueOnce("WRONG_PASSWORD").mockResolvedValue(ENTRIES);
+    m.test.mockResolvedValue({ ok: true, entries: 3, failed: [] });
+    const u = userEvent.setup();
+    render(<App />);
+    await u.click(screen.getByRole("button", { name: "Ouvrir" }));
+    expect(await screen.findByText("Cette archive est chiffrée : mot de passe requis.", { selector: "strong" })).toBeInTheDocument();
+    await u.type(screen.getByLabelText("Mot de passe"), "faux");
+    await u.click(screen.getByRole("button", { name: "Déverrouiller" }));
+    expect(await screen.findByText("Mot de passe incorrect (ou données chiffrées corrompues).", { selector: "strong" })).toBeInTheDocument();
+    await u.clear(screen.getByLabelText("Mot de passe"));
+    await u.type(screen.getByLabelText("Mot de passe"), "Secret#123");
+    await u.click(screen.getByRole("button", { name: "Déverrouiller" }));
+    await screen.findByText("secret.7z");
+    expect(m.list).toHaveBeenLastCalledWith("C:\\data\\secret.7z", "Secret#123");
+    await u.click(screen.getByRole("button", { name: "Tester" }));
+    await waitFor(() => expect(m.test).toHaveBeenCalledWith("C:\\data\\secret.7z", "Secret#123"));
+  });
+
+  it("le mot de passe n'est ni mémorisé ni écrit dans l'historique", async () => {
+    m.pickArchive.mockResolvedValue("C:\\data\\secret.7z");
+    m.detect.mockResolvedValue("SevenZ");
+    m.list.mockRejectedValueOnce("PASSWORD_REQUIRED").mockRejectedValueOnce("WRONG_PASSWORD");
+    const u = userEvent.setup();
+    const { container } = render(<App />);
+    await u.click(screen.getByRole("button", { name: "Ouvrir" }));
+    await screen.findByLabelText("Mot de passe");
+    await u.type(screen.getByLabelText("Mot de passe"), "TopSecret42");
+    await u.click(screen.getByRole("button", { name: "Déverrouiller" }));
+    await screen.findByText("Mot de passe incorrect (ou données chiffrées corrompues).", { selector: "strong" });
+    await u.click(screen.getByRole("button", { name: "Historique" }));
+    expect(container.textContent).not.toContain("TopSecret42");
+    expect(JSON.stringify({ ...localStorage })).not.toContain("TopSecret42");
+    expect(JSON.stringify({ ...sessionStorage })).not.toContain("TopSecret42");
+    expect(screen.getByLabelText("Mot de passe")).toHaveAttribute("type", "password");
+  });
+
+  it("création chiffrée : mot de passe transmis pour zip/7z, ignoré et désactivé pour tar", async () => {
+    m.pickInputs.mockResolvedValue(["C:\\docs\\a.txt"]);
+    m.pickSave.mockResolvedValue("C:\\out\\a.7z");
+    m.create.mockResolvedValue({ files: 1, out: "C:\\out\\a.7z" });
+    const u = userEvent.setup();
+    render(<App />);
+    await u.click(screen.getByRole("button", { name: "Nouvelle archive" }));
+    await u.click(screen.getByRole("button", { name: "Ajouter des fichiers" }));
+    await u.selectOptions(screen.getByLabelText("Format de l'archive"), "7z");
+    await u.type(screen.getByLabelText("Mot de passe"), "Secret#123");
+    await u.click(screen.getByRole("button", { name: "Créer l'archive" }));
+    await waitFor(() => expect(m.create).toHaveBeenCalledWith("C:\\out\\a.7z", ["C:\\docs\\a.txt"], "7z", "Secret#123"));
+    await u.selectOptions(screen.getByLabelText("Format de l'archive"), "tar.gz");
+    expect(screen.getByLabelText("Mot de passe")).toBeDisabled();
   });
 });

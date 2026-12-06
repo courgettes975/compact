@@ -13,8 +13,8 @@ RAR-001..020 : N/A (hors périmètre, décision utilisateur).
 | ZIP-006 | Fichier corrompu parmi dix | PASS | PASS | diagnose rc=1 (détecté); repair écrit 9 (min 9), vérifié=True, hashes bons 9, FAUX=[] |
 | ZIP-007 | ZIP64 sain (champs ZIP64 locaux forcés) | PASS | PASS | test rc=0, diagnose rc=0, extract rc=0, hashes 3/3, faux=[] |
 | ZIP-008 | ZIP64 corrompu (données ; EOCD64 non couvert) | PASS | PASS | diagnose rc=1 (détecté); repair écrit 2 (min 2), vérifié=True, hashes bons 2, FAUX=[] |
-| ZIP-009 | ZIP chiffré AES-256 | PASS | NOT RUN | chiffrement : Phase 06 |
-| ZIP-010 | Mot de passe incorrect | PASS | NOT RUN | chiffrement : Phase 06 |
+| ZIP-009 | ZIP chiffré AES-256 | PASS | PASS | test rc=0, diagnose rc=0, extract rc=0, hashes 3/3, faux=[] |
+| ZIP-010 | Mot de passe incorrect | PASS | PASS | diagnose rc=4, extract rc=4 (4 = mot de passe), fichiers écrits=0, secret dans la sortie=False |
 | ZIP-011 | Multivolume complet | PASS | PASS | test rc=0, diagnose rc=0, extract rc=0, hashes 3/3, faux=[] |
 | ZIP-012 | Volume manquant | PASS | PASS | diagnose rc=1 (détecté); repair rc=2, archive créée=False |
 | ZIP-013 | Fichier vide | PASS | PASS | test rc=0, diagnose rc=0, extract rc=0, hashes 2/2, faux=[] |
@@ -32,8 +32,8 @@ RAR-001..020 : N/A (hors périmètre, décision utilisateur).
 | 7Z-005 | Non solide corrompu | PASS | PASS | diagnose rc=1 (détecté) ; réparation 7z non implémentée (diagnostic seul) |
 | 7Z-006 | Solide corrompu | PASS | PASS | diagnose rc=1 (détecté) ; réparation 7z non implémentée (diagnostic seul) |
 | 7Z-007 | Archive tronquée | PASS | PASS | diagnose rc=1 (détecté) ; réparation 7z non implémentée (diagnostic seul) |
-| 7Z-008 | Archive chiffrée (AES-256) | PASS | NOT RUN | chiffrement : Phase 06 |
-| 7Z-009 | Mot de passe incorrect | PASS | NOT RUN | chiffrement : Phase 06 |
+| 7Z-008 | Archive chiffrée (AES-256) | PASS | PASS | test rc=0, diagnose rc=0, extract rc=0, hashes 3/3, faux=[] |
+| 7Z-009 | Mot de passe incorrect | PASS | PASS | diagnose rc=4, extract rc=4 (4 = mot de passe), fichiers écrits=0, secret dans la sortie=False |
 | 7Z-010 | En-tête chiffré endommagé | PASS | PASS | diagnose rc=1 (détecté) ; réparation 7z non implémentée (diagnostic seul) |
 | 7Z-011 | Multivolume complet | PASS | PASS | test rc=0, diagnose rc=0, extract rc=0, hashes 3/3, faux=[] |
 | 7Z-012 | Volume manquant | PASS | PASS | diagnose rc=1 (détecté); repair rc=2, archive créée=False |
@@ -52,7 +52,7 @@ RAR-001..020 : N/A (hors périmètre, décision utilisateur).
 | SEC-005 | Nombre excessif de fichiers (20 000) | PASS | PASS | extract rc=2 avec --max-files 10000 (2 attendu) |
 | SEC-006 | Profondeur excessive (200 niveaux) | PASS | PASS | extract rc=3 (3 = entrées refusées attendu) |
 | SEC-007 | Archive malformée | PASS | PASS | diagnose rc=1 (détecté); repair rc=1, archive créée=False |
-| SEC-008 | Secret dans les journaux | N/A | NOT RUN | aucun secret manipulé avant Phase 06 |
+| SEC-008 | Secret dans les journaux | N/A | NOT RUN | pas de scénario dédié ; fuite du secret vérifiée seulement dans ZIP-010/7Z-009 et tests unitaires |
 | SEC-009 | Annulation | N/A | NOT RUN | annulation non implémentée |
 | SEC-010 | Espace disque insuffisant | N/A | NOT RUN | test espace disque non écrit |
 | SEC-011 | Collision de noms (casse) | PASS | PASS | extract rc=3, premier fichier préservé=True |

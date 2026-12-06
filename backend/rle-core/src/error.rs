@@ -12,7 +12,12 @@ pub enum Error {
     LimitExceeded(&'static str),
     #[error("archive : {0}")]
     Archive(String),
+    #[error("mot de passe requis")]
+    PasswordRequired,
+    #[error("mot de passe incorrect (ou données chiffrées corrompues)")]
+    WrongPassword,
     #[error("format non reconnu")]
     UnknownFormat,
 }
+
 

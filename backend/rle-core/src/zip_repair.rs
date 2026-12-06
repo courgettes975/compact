@@ -491,7 +491,7 @@ pub fn repair(src: &Path, dst: &Path, limits: &Limits) -> Result<RepairReport> {
         let _ = fs::remove_file(dst);
         return Ok(RepairReport { diagnosis, written: 0, skipped, output_verified: false, overall: Status::Unrecoverable });
     }
-    let verified = crate::zip_engine::test(dst, limits)
+    let verified = crate::zip_engine::test(dst, limits, None)
         .map(|t| t.failed.is_empty() && t.ok == written)
         .unwrap_or(false);
     let all = written == a.items.len() && a.items.iter().all(|i| i.status == Status::Intact);

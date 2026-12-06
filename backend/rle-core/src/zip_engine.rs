@@ -2,16 +2,23 @@
 //! Toute archive est hostile : chemins validés, limites appliquées, liens refusés,
 //! aucun fichier existant écrasé.
 
-use crate::{sanitize_entry_path, Error, Limits, Result};
+use crate::secret::non_empty;
+use crate::{sanitize_entry_path, Error, Limits, Result, Secret};
 use serde::Serialize;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipArchive, ZipWriter};
+use zip::read::ZipReadOptions;
+use zip::write::{FileOptions, SimpleFileOptions};
+use zip::{AesMode, CompressionMethod, ZipArchive, ZipWriter};
 
 fn zerr(e: zip::result::ZipError) -> Error {
-    Error::Archive(e.to_string())
+    use zip::result::ZipError as Z;
+    match e {
+        Z::InvalidPassword => Error::WrongPassword,
+        Z::UnsupportedArchive(m) if m == Z::PASSWORD_REQUIRED => Error::PasswordRequired,
+        other => Error::Archive(other.to_string()),
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -28,6 +35,27 @@ pub struct ExtractReport {
     pub bytes: u64,
     /// Entrées refusées : (nom, raison). Jamais ignorées silencieusement.
     pub rejected: Vec<(String, String)>,
+}
+
+/// Vrai si au moins une entrée est chiffrée.
+pub fn has_encrypted(path: &Path) -> Result<bool> {
+    let mut ar = ZipArchive::new(File::open(path)?).map_err(zerr)?;
+    for i in 0..ar.len() {
+        if ar.by_index_raw(i).map_err(zerr)?.encrypted() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Some(_) si l'erreur est liée au mot de passe (absent ou incorrect).
+fn zerr_kind(e: &zip::result::ZipError) -> Option<()> {
+    use zip::result::ZipError as Z;
+    match e {
+        Z::InvalidPassword => Some(()),
+        Z::UnsupportedArchive(m) if *m == Z::PASSWORD_REQUIRED => Some(()),
+        _ => None,
+    }
 }
 
 pub fn list(path: &Path) -> Result<Vec<EntryInfo>> {
@@ -49,7 +77,7 @@ fn add_path<W: Write + io::Seek>(
     zw: &mut ZipWriter<W>,
     full: &Path,
     name: &str,
-    opts: SimpleFileOptions,
+    opts: FileOptions<'_, '_, ()>,
     count: &mut u64,
 ) -> Result<()> {
     let meta = fs::symlink_metadata(full)?;
@@ -73,10 +101,13 @@ fn add_path<W: Write + io::Seek>(
 }
 
 /// Crée un ZIP (Deflate). `out` ne doit pas exister. Renvoie le nombre de fichiers.
-pub fn create(out: &Path, inputs: &[PathBuf]) -> Result<u64> {
+pub fn create(out: &Path, inputs: &[PathBuf], pw: Option<&Secret>) -> Result<u64> {
     let f = OpenOptions::new().write(true).create_new(true).open(out)?;
     let mut zw = ZipWriter::new(f);
-    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let mut opts: FileOptions<'_, '_, ()> = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    if let Some(p) = non_empty(pw) {
+        opts = opts.with_aes_encryption(AesMode::Aes256, p.expose());
+    }
     let mut count = 0;
     for p in inputs {
         let name = p
@@ -108,7 +139,8 @@ fn copy_limited<R: Read, W: Write>(r: &mut R, w: &mut W, budget: u64) -> Result<
 }
 
 /// Extraction sûre vers `dest` (créé si besoin). N'écrase aucun fichier existant.
-pub fn extract(archive: &Path, dest: &Path, limits: &Limits) -> Result<ExtractReport> {
+pub fn extract(archive: &Path, dest: &Path, limits: &Limits, pw: Option<&Secret>) -> Result<ExtractReport> {
+    let pwb = non_empty(pw).map(|p| p.expose().as_bytes());
     let mut ar = ZipArchive::new(File::open(archive)?).map_err(zerr)?;
     limits.check_files(ar.len() as u64)?;
     fs::create_dir_all(dest)?;
@@ -121,7 +153,7 @@ pub fn extract(archive: &Path, dest: &Path, limits: &Limits) -> Result<ExtractRe
         dups.insert(n);
     }
     for i in 0..ar.len() {
-        let mut f = ar.by_index(i).map_err(zerr)?;
+        let mut f = ar.by_index_with_options(i, ZipReadOptions::new().password(pwb)).map_err(zerr)?;
         let name = match f.name() {
             Ok(n) => n.into_owned(),
             Err(e) => {
@@ -178,15 +210,17 @@ pub struct TestReport {
 }
 
 /// Lit chaque entrée jusqu'au bout (CRC vérifié) sans rien écrire.
-pub fn test(path: &Path, limits: &Limits) -> Result<TestReport> {
+pub fn test(path: &Path, limits: &Limits, pw: Option<&Secret>) -> Result<TestReport> {
+    let pwb = non_empty(pw).map(|p| p.expose().as_bytes());
     let mut ar = ZipArchive::new(File::open(path)?).map_err(zerr)?;
     let mut rep = TestReport { entries: ar.len(), ok: 0, failed: vec![] };
     for (n, c) in crate::zip_repair::duplicate_names(path) {
         rep.failed.push((n, format!("{c} entrées de même nom : une seule est lisible")));
     }
     for i in 0..ar.len() {
-        let mut f = match ar.by_index(i) {
+        let mut f = match ar.by_index_with_options(i, ZipReadOptions::new().password(pwb)) {
             Ok(f) => f,
+            Err(e) if zerr_kind(&e).is_some() => return Err(zerr(e)),
             Err(e) => {
                 rep.failed.push((format!("#{i}"), e.to_string()));
                 continue;
@@ -225,10 +259,10 @@ mod tests {
         fs::write(src.join("a.txt"), b"bonjour").unwrap();
         fs::write(src.join("sub/b.bin"), vec![7u8; 5000]).unwrap();
         let z = d.path().join("o.zip");
-        assert_eq!(create(&z, std::slice::from_ref(&src)).unwrap(), 2);
-        assert!(test(&z, &Limits::default()).unwrap().failed.is_empty());
+        assert_eq!(create(&z, std::slice::from_ref(&src), None).unwrap(), 2);
+        assert!(test(&z, &Limits::default(), None).unwrap().failed.is_empty());
         let out = d.path().join("out");
-        let r = extract(&z, &out, &Limits::default()).unwrap();
+        let r = extract(&z, &out, &Limits::default(), None).unwrap();
         assert_eq!(r.files, 2);
         assert_eq!(fs::read(out.join("src/a.txt")).unwrap(), b"bonjour");
         assert_eq!(fs::read(out.join("src/sub/b.bin")).unwrap(), vec![7u8; 5000]);
@@ -239,7 +273,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let z = make(d.path(), "h.zip", &[("../evil.txt", b"x"), ("/abs.txt", b"x"), ("ok.txt", b"y")]);
         let out = d.path().join("out");
-        let r = extract(&z, &out, &Limits::default()).unwrap();
+        let r = extract(&z, &out, &Limits::default(), None).unwrap();
         assert_eq!(r.files, 1);
         assert_eq!(r.rejected.len(), 2);
         assert!(!d.path().join("evil.txt").exists());
@@ -250,7 +284,7 @@ mod tests {
     fn bomb_is_refused() {
         let d = tempfile::tempdir().unwrap();
         let z = make(d.path(), "b.zip", &[("z.bin", &vec![0u8; 4 * 1024 * 1024])]);
-        let r = extract(&z, &d.path().join("o"), &Limits::default());
+        let r = extract(&z, &d.path().join("o"), &Limits::default(), None);
         assert!(matches!(r, Err(Error::LimitExceeded(_))));
     }
 
@@ -273,10 +307,10 @@ mod tests {
             }
         }
         fs::write(&p, b).unwrap();
-        let r = extract(&p, &d.path().join("o"), &Limits::default()).unwrap();
+        let r = extract(&p, &d.path().join("o"), &Limits::default(), None).unwrap();
         assert_eq!(r.rejected.len(), 1, "doublon non signalé : {r:?}");
         assert!(!d.path().join("o/dup1").exists(), "doublon extrait malgré l'ambiguïté");
-        assert!(!test(&p, &Limits::default()).unwrap().failed.is_empty());
+        assert!(!test(&p, &Limits::default(), None).unwrap().failed.is_empty());
     }
 
     #[test]
@@ -286,7 +320,7 @@ mod tests {
         let out = d.path().join("o");
         fs::create_dir_all(&out).unwrap();
         fs::write(out.join("a.txt"), b"ancien").unwrap();
-        let r = extract(&z, &out, &Limits::default()).unwrap();
+        let r = extract(&z, &out, &Limits::default(), None).unwrap();
         assert_eq!(r.rejected.len(), 1);
         assert_eq!(fs::read(out.join("a.txt")).unwrap(), b"ancien");
     }
@@ -302,7 +336,7 @@ mod tests {
         let mut b = fs::read(&p).unwrap();
         b[30 + 5 + 10] ^= 0xFF; // un octet de données
         fs::write(&p, b).unwrap();
-        let r = test(&p, &Limits::default()).unwrap();
+        let r = test(&p, &Limits::default(), None).unwrap();
         assert_eq!(r.failed.len(), 1);
     }
 }

@@ -3,7 +3,7 @@
 //! archive du même format, puis test. L'original n'est jamais touché ; `out` ne doit pas exister.
 //! Les paramètres de compression et les métadonnées fines (dates, droits) ne sont pas conservés.
 
-use crate::{ops, sanitize_entry_path, tar_engine, Error, Format, Limits, Result};
+use crate::{ops, sanitize_entry_path, tar_engine, Error, Format, Limits, Result, Secret};
 use serde_json::{json, Value};
 use std::fs;
 use std::io;
@@ -41,7 +41,7 @@ fn out_format(src: &Path) -> Result<&'static str> {
     })
 }
 
-pub fn modify(src: &Path, out: &Path, add: &[PathBuf], remove: &[String], limits: &Limits) -> Result<Value> {
+pub fn modify(src: &Path, out: &Path, add: &[PathBuf], remove: &[String], limits: &Limits, pw: Option<&Secret>) -> Result<Value> {
     if out.exists() {
         return Err(Error::Archive("la destination existe déjà (jamais écrasée)".into()));
     }
@@ -51,7 +51,7 @@ pub fn modify(src: &Path, out: &Path, add: &[PathBuf], remove: &[String], limits
     let fmt = out_format(src)?;
     let stage = tempfile::tempdir()?;
     let root = stage.path().join("content");
-    let ex = ops::extract(src, &root, limits)?;
+    let ex = ops::extract(src, &root, limits, pw)?;
     if ex["rejected"].as_array().is_some_and(|a| !a.is_empty()) {
         return Err(Error::Archive(format!(
             "modification annulée : des entrées ont été refusées à l'extraction ({})", ex["rejected"]
@@ -90,8 +90,8 @@ pub fn modify(src: &Path, out: &Path, add: &[PathBuf], remove: &[String], limits
     if kids.is_empty() {
         return Err(Error::Archive("l'archive résultante serait vide".into()));
     }
-    ops::create(out, &kids, fmt)?;
-    let t = ops::test(out, limits);
+    ops::create(out, &kids, fmt, pw)?;
+    let t = ops::test(out, limits, pw);
     let ok = t.as_ref().is_ok_and(|v| v["ok"] == true);
     if !ok {
         let _ = fs::remove_file(out);
@@ -114,24 +114,24 @@ mod tests {
             fs::write(s.join("a.txt"), b"AAA").unwrap();
             fs::write(s.join("sub/b.txt"), b"BBB").unwrap();
             let z = d.path().join(format!("o.{fmt}"));
-            ops::create(&z, std::slice::from_ref(&s), fmt).unwrap();
+            ops::create(&z, std::slice::from_ref(&s), fmt, None).unwrap();
             let before = fs::read(&z).unwrap();
             let newf = d.path().join("c.txt");
             fs::write(&newf, b"CCC").unwrap();
             let out = d.path().join(format!("m.{fmt}"));
-            let r = modify(&z, &out, std::slice::from_ref(&newf), &["box/a.txt".into()], &l).unwrap();
+            let r = modify(&z, &out, std::slice::from_ref(&newf), &["box/a.txt".into()], &l, None).unwrap();
             assert_eq!(r["verified"], true, "{fmt}");
             assert_eq!(fs::read(&z).unwrap(), before, "{fmt}: original modifié");
             let x = d.path().join("x");
-            ops::extract(&out, &x, &l).unwrap();
+            ops::extract(&out, &x, &l, None).unwrap();
             assert!(!x.join("box/a.txt").exists(), "{fmt}");
             assert_eq!(fs::read(x.join("box/sub/b.txt")).unwrap(), b"BBB", "{fmt}");
             assert_eq!(fs::read(x.join("c.txt")).unwrap(), b"CCC", "{fmt}");
             // refus : destination existante, doublon, suppression d'un absent
-            assert!(modify(&z, &out, std::slice::from_ref(&newf), &[], &l).is_err());
+            assert!(modify(&z, &out, std::slice::from_ref(&newf), &[], &l, None).is_err());
             let out2 = d.path().join(format!("m2.{fmt}"));
-            assert!(modify(&out, &out2, &[newf], &[], &l).is_err(), "{fmt}: doublon accepté");
-            assert!(modify(&z, &out2, &[], &["nope.txt".into()], &l).is_err());
+            assert!(modify(&out, &out2, &[newf], &[], &l, None).is_err(), "{fmt}: doublon accepté");
+            assert!(modify(&z, &out2, &[], &["nope.txt".into()], &l, None).is_err());
             assert!(!out2.exists());
         }
     }
@@ -142,8 +142,8 @@ mod tests {
         let f = d.path().join("a.txt");
         fs::write(&f, b"x").unwrap();
         let z = d.path().join("o.zip");
-        ops::create(&z, &[f], "zip").unwrap();
-        let r = modify(&z, &d.path().join("m.zip"), &[], &["../evil".into()], &Limits::default());
+        ops::create(&z, &[f], "zip", None).unwrap();
+        let r = modify(&z, &d.path().join("m.zip"), &[], &["../evil".into()], &Limits::default(), None);
         assert!(r.is_err());
     }
 }

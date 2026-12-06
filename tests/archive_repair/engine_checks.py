@@ -3,6 +3,7 @@ Statuts : PASS / FAIL / NOT RUN (fonction non implémentée) / N/A.
 Rien n'est déclaré PASS sans mesure réelle."""
 import hashlib
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -12,16 +13,21 @@ RLE = r"D:\Claude\archiveur\backend\target\debug\rle.exe"
 REC_MIN = {"ZIP-002": 3, "ZIP-003": 3, "ZIP-004": 1, "ZIP-005": 2, "ZIP-006": 9,
            "ZIP-008": 2, "ZIP-017": 3, "ZIP-019": 3, "7Z-017": 2, "7Z-018": 2}
 NOT_IMPL = {
-    "ZIP-009": "chiffrement : Phase 06", "ZIP-010": "chiffrement : Phase 06",
-    "7Z-008": "chiffrement : Phase 06", "7Z-009": "chiffrement : Phase 06",
-    "SEC-008": "aucun secret manipulé avant Phase 06", "SEC-009": "annulation non implémentée",
+    "SEC-008": "pas de scénario dédié ; fuite du secret vérifiée seulement dans ZIP-010/7Z-009 et tests unitaires",
+    "SEC-009": "annulation non implémentée",
     "SEC-010": "test espace disque non écrit", "SEC-012": "gestion fichiers temporaires non testée",
     "SEC-013": "interruption non testée", "SEC-014": "concurrence non testée",
 }
 
 
-def rle(args):
-    r = subprocess.run([RLE, *map(str, args)], capture_output=True, stdin=subprocess.DEVNULL, timeout=300)
+def rle(args, pw=None):
+    """Lance rle.exe ; le mot de passe passe par une variable d'environnement, jamais par argv."""
+    env, extra = None, []
+    if pw is not None:
+        env = {**os.environ, "RLE_PW": pw}
+        extra = ["--password-env", "RLE_PW"]
+    r = subprocess.run([RLE, *map(str, args), *extra], capture_output=True, stdin=subprocess.DEVNULL,
+                       timeout=300, env=env)
     return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
 
 
@@ -58,7 +64,7 @@ def _unchanged_guard(c, before, after):
 
 
 def _check(id_, c, w):
-    path, exp, man = Path(c["path"]), c["expect"], c["manifest"]
+    path, exp, man, pw = Path(c["path"]), c["expect"], c["manifest"], c.get("pw")
     before = sha(path) if path.exists() else None
     dest = w / "rle_dest"
 
@@ -69,9 +75,9 @@ def _check(id_, c, w):
 
     # ----- archives saines
     if exp == "ok":
-        rt, _, et = rle(["test", path])
-        rd, _, _ = rle(["diagnose", path])
-        rx, ox, ex = rle(["extract", path, dest, "--json"])
+        rt, _, et = rle(["test", path], pw)
+        rd, _, _ = rle(["diagnose", path], pw)
+        rx, ox, ex = rle(["extract", path, dest, "--json"], pw)
         good, bad = hashes_ok(dest, man)
         ok = rt == 0 and rd == 0 and rx == 0 and good == len(man) and not bad
         extra = ""
@@ -83,7 +89,15 @@ def _check(id_, c, w):
 
     # ----- archives corrompues
     if exp == "detect":
-        rd, od, _ = rle(["diagnose", path, "--json"])
+        rd, od, _ = rle(["diagnose", path, "--json"], pw)
+        if id_ in ("ZIP-010", "7Z-009"):
+            # mauvais mot de passe : code 4 attendu, aucun fichier écrit, aucun secret dans les messages
+            rx, ox, ex = rle(["extract", path, dest], pw)
+            written = [p for p in dest.rglob("*") if p.is_file()] if dest.exists() else []
+            leak = pw in (od + ox + ex)
+            ok = rd == 4 and rx == 4 and not written and not leak
+            return finish("PASS" if ok else "FAIL",
+                          f"diagnose rc={rd}, extract rc={rx} (4 = mot de passe), fichiers écrits={len(written)}, secret dans la sortie={leak}")
         detected = rd == 1
         if not detected:
             return finish("FAIL", f"corruption NON détectée (diagnose rc={rd})")

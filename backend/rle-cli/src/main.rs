@@ -1,6 +1,7 @@
 use clap::{Parser, Subcommand};
-use rle_core::{detect, ops, Limits};
+use rle_core::{detect, ops, Error, Limits, Secret};
 use serde_json::Value;
+use std::io::Read;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -22,6 +23,15 @@ struct Cli {
     /// Rapport maximal décompressé/comprimé.
     #[arg(long, global = true)]
     max_ratio: Option<u64>,
+    /// Mot de passe lu dans cette variable d'environnement (jamais en argument).
+    #[arg(long, global = true, value_name = "NOM")]
+    password_env: Option<String>,
+    /// Mot de passe lu sur la première ligne de ce fichier.
+    #[arg(long, global = true, value_name = "FICHIER")]
+    password_file: Option<PathBuf>,
+    /// Mot de passe lu sur l'entrée standard (première ligne).
+    #[arg(long, global = true)]
+    password_stdin: bool,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -95,7 +105,38 @@ fn pairs(v: &Value) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
+fn first_line(t: &str) -> String {
+    t.lines().next().unwrap_or("").to_string()
+}
+
+/// Lit le mot de passe depuis UNE source (env, fichier, stdin) — jamais depuis argv.
+fn read_password(cli: &Cli) -> Result<Option<Secret>, Box<dyn std::error::Error>> {
+    let n = cli.password_env.is_some() as u8 + cli.password_file.is_some() as u8 + cli.password_stdin as u8;
+    if n > 1 {
+        return Err("une seule source de mot de passe à la fois".into());
+    }
+    let raw = if let Some(name) = &cli.password_env {
+        let v = std::env::var(name).map_err(|_| format!("variable d'environnement {name} absente"))?;
+        first_line(&v)
+    } else if let Some(p) = &cli.password_file {
+        let t = std::fs::read_to_string(p).map_err(|e| format!("lecture du fichier de mot de passe : {e}"))?;
+        first_line(&t)
+    } else if cli.password_stdin {
+        let mut t = String::new();
+        std::io::stdin().read_to_string(&mut t)?;
+        first_line(&t)
+    } else {
+        return Ok(None);
+    };
+    if raw.is_empty() {
+        return Err("mot de passe vide".into());
+    }
+    Ok(Some(Secret::new(raw)))
+}
+
 fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
+    let secret = read_password(&cli)?;
+    let pw = secret.as_ref();
     let mut lim = Limits::default();
     if let Some(v) = cli.max_files { lim.max_files = v; }
     if let Some(v) = cli.max_bytes { lim.max_total_bytes = v; }
@@ -109,7 +150,7 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
             0
         }
         Cmd::List { file } => {
-            let l = ops::list(&file)?;
+            let l = ops::list(&file, pw)?;
             emit(j, &l, || {
                 for e in l.as_array().into_iter().flatten() {
                     println!("{:>12}  {}", e["size"], e["name"].as_str().unwrap_or(""));
@@ -118,12 +159,12 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
             0
         }
         Cmd::Create { out, inputs, format } => {
-            let r = ops::create(&out, &inputs, &format)?;
+            let r = ops::create(&out, &inputs, &format, pw)?;
             emit(j, &r, || println!("{} fichier(s) archivé(s) → {}", r["files"], out.display()));
             0
         }
         Cmd::Extract { file, dest } => {
-            let r = ops::extract(&file, &dest, &lim)?;
+            let r = ops::extract(&file, &dest, &lim, pw)?;
             let rejected = pairs(&r["rejected"]);
             emit(j, &r, || {
                 println!("{} fichier(s), {} octets", r["files"], r["bytes"]);
@@ -134,7 +175,7 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
             if rejected.is_empty() { 0 } else { 3 }
         }
         Cmd::Test { file } => {
-            let t = ops::test(&file, &lim)?;
+            let t = ops::test(&file, &lim, pw)?;
             let ok = t["ok"].as_bool().unwrap_or(false);
             emit(j, &t, || {
                 if ok {
@@ -147,7 +188,7 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
             (!ok) as u8
         }
         Cmd::Diagnose { file } => {
-            let d = ops::diagnose(&file, &lim)?;
+            let d = ops::diagnose(&file, &lim, pw)?;
             let ok = d["intact"].as_bool().unwrap_or(false);
             emit(j, &d, || {
                 println!("{} : {}", d["format"].as_str().unwrap_or("?"), d["overall"].as_str().unwrap_or("?"));
@@ -158,10 +199,13 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
                     println!("   {} {} — {}", f["status"], f["name"].as_str().unwrap_or(""), f["detail"].as_str().unwrap_or(""));
                 }
             });
-            (!ok) as u8
+            match d["overall"].as_str() {
+                Some("PasswordRequired") | Some("WrongPassword") => 4,
+                _ => (!ok) as u8,
+            }
         }
         Cmd::Repair { file, out } => {
-            let r = ops::repair(&file, &out, &lim)?;
+            let r = ops::repair(&file, &out, &lim, pw)?;
             emit(j, &r, || {
                 println!(
                     "{} : {} fichier(s) écrit(s), archive vérifiée : {}",
@@ -174,7 +218,7 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
             (r["overall"] != "Intact") as u8
         }
         Cmd::Modify { file, out, add, remove } => {
-            let r = ops::modify(&file, &out, &add, &remove, &lim)?;
+            let r = ops::modify(&file, &out, &add, &remove, &lim, pw)?;
             emit(j, &r, || {
                 println!("+{} / -{} → {} (vérifiée)", r["added"], r["removed"], out.display());
             });
@@ -197,7 +241,8 @@ fn main() -> ExitCode {
         Ok(c) => ExitCode::from(c),
         Err(e) => {
             eprintln!("erreur : {e}");
-            ExitCode::from(2)
+            let pwd = matches!(e.downcast_ref::<Error>(), Some(Error::PasswordRequired | Error::WrongPassword));
+            ExitCode::from(if pwd { 4 } else { 2 })
         }
     }
 }
