@@ -5,7 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
 export interface Entry { name: string; size: number; is_dir?: boolean }
-export interface TestResult { ok: boolean; entries: number; failed: [string, string][] }
+export interface TestResult { ok: boolean; entries: number; failed: [string, string][]; warning?: string }
 export interface Diagnosis {
   format: string; overall: string; intact: boolean; repairable: boolean; issues: string[];
 }

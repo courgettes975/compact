@@ -1,0 +1,71 @@
+{
+ "seed": 20261206,
+ "per_format": 150,
+ "false_positives": 0,
+ "results": [
+  {
+   "fmt": "zip",
+   "size": 41287,
+   "n": 150,
+   "detected": 150,
+   "ok_identical": 0,
+   "false_positive": 0,
+   "fp_examples": []
+  },
+  {
+   "fmt": "zip+pw",
+   "size": 41437,
+   "n": 150,
+   "detected": 148,
+   "ok_identical": 2,
+   "false_positive": 0,
+   "fp_examples": []
+  },
+  {
+   "fmt": "7z",
+   "size": 40595,
+   "n": 150,
+   "detected": 150,
+   "ok_identical": 0,
+   "false_positive": 0,
+   "fp_examples": []
+  },
+  {
+   "fmt": "7z+pw",
+   "size": 40728,
+   "n": 150,
+   "detected": 150,
+   "ok_identical": 0,
+   "false_positive": 0,
+   "fp_examples": []
+  },
+  {
+   "fmt": "tar",
+   "size": 83968,
+   "n": 132,
+   "detected": 44,
+   "ok_identical": 2,
+   "false_positive": 0,
+   "fp_examples": [],
+   "format_limit_no_checksum": 86
+  },
+  {
+   "fmt": "tar.gz",
+   "size": 41554,
+   "n": 150,
+   "detected": 150,
+   "ok_identical": 0,
+   "false_positive": 0,
+   "fp_examples": []
+  },
+  {
+   "fmt": "tar.xz",
+   "size": 41112,
+   "n": 150,
+   "detected": 150,
+   "ok_identical": 0,
+   "false_positive": 0,
+   "fp_examples": []
+  }
+ ]
+}

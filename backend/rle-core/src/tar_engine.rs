@@ -84,6 +84,13 @@ fn copy_limited<R: Read + ?Sized, W: Write>(r: &mut R, w: &mut W, budget: u64) -
     }
 }
 
+/// Lit la fin du flux compressé après le marqueur de fin de TAR : c'est là que gzip (CRC32 + taille)
+/// et xz vérifient leur somme de contrôle. Sans cela, un TAR.GZ dont les DONNÉES sont altérées passerait pour intact.
+fn drain_trailer(reader: Box<dyn Read>, left: u64) -> Result<()> {
+    let mut r = reader;
+    copy_limited(&mut r, &mut io::sink(), left.max(1 << 20)).map(|_| ())
+}
+
 /// Nom du fichier de sortie d'un flux simple : retire .gz/.xz, sinon ajoute ".out".
 fn stream_name(path: &Path, codec: Codec) -> String {
     let n = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "flux".into());
@@ -192,7 +199,16 @@ pub fn extract(path: &Path, dest: &Path, limits: &Limits) -> Result<ExtractRepor
             other => rep.rejected.push((name, format!("type d'entrée refusé : {other:?}"))),
         }
     }
+    // somme de contrôle de fin de flux (gzip/xz) : une altération des données y est détectée.
+    // En cas d'échec les fichiers déjà écrits ne sont PAS dignes de confiance (erreur renvoyée).
+    drain_trailer(ar.into_inner(), total_budget.saturating_sub(rep.bytes))
+        .map_err(|e| Error::Archive(format!("somme de contrôle de fin de flux invalide, contenu extrait à ne pas utiliser : {e}")))?;
     Ok(rep)
+}
+
+/// Faux pour un TAR brut : le format n'a AUCUNE somme de contrôle des données (seuls les en-têtes en ont une).
+pub fn has_data_checksum(path: &Path) -> Result<bool> {
+    Ok(open(path)?.codec != Codec::Plain)
 }
 
 /// Lit tout le flux (CRC gzip/xz vérifiés en fin de flux) sans rien écrire.
@@ -218,12 +234,14 @@ pub fn test(path: &Path, limits: &Limits) -> Result<TestReport> {
         }
     };
     let mut used = 0u64;
+    let mut complete = true;
     for e in entries {
         rep.entries += 1;
         let mut e = match e {
             Ok(e) => e,
             Err(er) => {
                 rep.failed.push((format!("#{}", rep.entries), er.to_string()));
+                complete = false;
                 break; // flux illisible : la suite est perdue
             }
         };
@@ -235,8 +253,15 @@ pub fn test(path: &Path, limits: &Limits) -> Result<TestReport> {
             }
             Err(er) => {
                 rep.failed.push((name, er.to_string()));
+                complete = false;
                 break;
             }
+        }
+    }
+    if complete {
+        // fin de flux : somme de contrôle gzip/xz (aucune pour un TAR brut : voir `has_data_checksum`)
+        if let Err(er) = drain_trailer(ar.into_inner(), b.saturating_sub(used)) {
+            rep.failed.push(("(fin de flux : somme de contrôle)".into(), er.to_string()));
         }
     }
     Ok(rep)

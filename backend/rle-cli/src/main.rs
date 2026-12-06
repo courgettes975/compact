@@ -312,6 +312,9 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
                 for (n, e) in pairs(&t["failed"]) {
                     eprintln!("ÉCHEC {n} : {e}");
                 }
+                if let Some(w) = t["warning"].as_str() {
+                    eprintln!("AVERTISSEMENT : {w}");
+                }
             });
             (!ok) as u8
         }

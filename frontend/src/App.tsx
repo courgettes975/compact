@@ -180,9 +180,9 @@ export default function App() {
   };
 
   const doTest = () => opened && run("opTest", opened.path, () => api.test(opened.path, pw), (r) => ({
-    tone: r.ok ? "ok" : "err",
+    tone: !r.ok ? "err" : r.warning ? "warn" : "ok",
     text: r.ok ? L("okTest", { entries: r.entries }) : L("failTest"),
-    lines: r.failed.map(([n, e]) => `${n} — ${e}`),
+    lines: [...r.failed.map(([n, e]) => `${n} — ${e}`), ...(r.warning ? [r.warning] : [])],
   }));
 
   const doDiagnose = () => opened && run("opDiagnose", opened.path, () => api.diagnose(opened.path, pw), (d) => ({

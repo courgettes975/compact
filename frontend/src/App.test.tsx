@@ -132,6 +132,16 @@ describe("App", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Annuler" })).not.toBeInTheDocument());
   });
 
+  it("test d'un TAR brut : réussite mais avertissement (aucune somme de contrôle)", async () => {
+    openedApp();
+    m.test.mockResolvedValue({ ok: true, entries: 3, failed: [], warning: "TAR brut : aucune somme de contrôle des données" });
+    const u = userEvent.setup();
+    render(<App />);
+    await openArchive(u);
+    await u.click(screen.getByRole("button", { name: "Tester" }));
+    expect(await screen.findByText("TAR brut : aucune somme de contrôle des données")).toBeInTheDocument();
+  });
+
   it("test d'intégrité en échec : alerte avec le détail", async () => {
     openedApp();
     m.test.mockResolvedValue({ ok: false, entries: 3, failed: [["a.txt", "CRC invalide"]] });

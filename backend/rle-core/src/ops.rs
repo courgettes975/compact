@@ -43,7 +43,11 @@ fn test_inner(path: &Path, l: &Limits, pw: Option<&Secret>) -> Result<Value> {
         }
         Format::Tar | Format::Gzip | Format::Xz => {
             let t = tar_engine::test(path, l)?;
-            json!({"ok": t.failed.is_empty(), "entries": t.entries, "failed": t.failed})
+            let mut v = json!({"ok": t.failed.is_empty(), "entries": t.entries, "failed": t.failed});
+            if !tar_engine::has_data_checksum(path)? {
+                v["warning"] = json!("TAR brut : le format n'a aucune somme de contrôle des données ; seule la structure (en-têtes) est vérifiée");
+            }
+            v
         }
         _ => return Err(Error::Archive("format non géré pour le test".into())),
     })
@@ -76,8 +80,13 @@ fn diagnose_inner(path: &Path, l: &Limits, pw: Option<&Secret>) -> Result<Value>
             let t = tar_engine::test(path, l)?;
             let bad = !t.failed.is_empty();
             let issues: Vec<String> = t.failed.iter().map(|(n, e)| format!("{n} : {e}")).collect();
+            let warn: Vec<&str> = if !bad && !tar_engine::has_data_checksum(path)? {
+                vec!["TAR brut : aucune somme de contrôle des données ; seule la structure est vérifiée"]
+            } else {
+                vec![]
+            };
             Ok(json!({"format": format!("{f:?}"), "overall": if bad {"Corrupted"} else {"Intact"},
-                      "intact": !bad, "repairable": false, "issues": issues, "files": []}))
+                      "intact": !bad, "repairable": false, "issues": issues, "warnings": warn, "files": []}))
         }
         // ZIP, ou signature de tête absente : le diagnostic ZIP sait reconstruire.
         Ok(Format::Zip) | Err(Error::UnknownFormat) => {

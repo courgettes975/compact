@@ -181,3 +181,51 @@ fn concurrent_create_to_same_output_exactly_one_wins_and_result_is_valid() {
     assert_eq!(wins, 1, "create_new : un seul gagnant");
     assert_eq!(ops::test(&out, &Limits::default(), None).unwrap()["ok"], true);
 }
+
+/// Régression (fuzz Phase 11) : un TAR.GZ / TAR.XZ aux DONNÉES altérées ne doit jamais passer `test`
+/// avec un contenu différent (la somme de contrôle de fin de flux doit être lue).
+#[test]
+fn corrupted_tar_gz_and_xz_are_never_reported_intact_with_wrong_data() {
+    let d = tempfile::tempdir().unwrap();
+    let src = d.path().join("in");
+    fs::create_dir_all(&src).unwrap();
+    let text: String = (0..400).map(|i| format!("ligne compressible {i}
+")).collect();
+    fs::write(src.join("t.txt"), &text).unwrap();
+    for fmt in ["tar.gz", "tar.xz"] {
+        let arc = d.path().join(format!("a.{fmt}"));
+        ops::create(&arc, std::slice::from_ref(&src), fmt, None).unwrap();
+        let data = fs::read(&arc).unwrap();
+        let mut undetected_wrong = 0;
+        for pos in (12..data.len().saturating_sub(12)).step_by(3) {
+            let mut b = data.clone();
+            b[pos] ^= 0x55;
+            let m = d.path().join(format!("m.{fmt}"));
+            fs::write(&m, &b).unwrap();
+            let ok = ops::test(&m, &Limits::default(), None).map(|v| v["ok"] == true).unwrap_or(false);
+            if ok {
+                let dest = d.path().join("x");
+                let _ = fs::remove_dir_all(&dest);
+                let same = ops::extract(&m, &dest, &Limits::default(), None).is_ok()
+                    && fs::read_to_string(dest.join("in/t.txt")).map(|t| t == text).unwrap_or(false);
+                if !same {
+                    undetected_wrong += 1;
+                }
+            }
+        }
+        assert_eq!(undetected_wrong, 0, "{fmt}: faux positifs d'intégrité");
+    }
+}
+
+#[test]
+fn plain_tar_test_warns_that_data_has_no_checksum() {
+    let d = tempfile::tempdir().unwrap();
+    let src = d.path().join("in");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(src.join("a.txt"), b"abc").unwrap();
+    let arc = d.path().join("a.tar");
+    ops::create(&arc, &[src], "tar", None).unwrap();
+    let v = ops::test(&arc, &Limits::default(), None).unwrap();
+    assert_eq!(v["ok"], true);
+    assert!(v["warning"].as_str().unwrap().contains("aucune somme de contrôle"));
+}
