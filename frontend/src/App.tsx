@@ -134,6 +134,9 @@ export default function App() {
     }
   }, [lang]);
 
+  // Lancement avec un fichier (Explorateur) : ouvre l'archive, une seule fois.
+  useEffect(() => { api.startupPath().then((p) => { if (p) void openArchive(p); }).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Glisser-déposer natif : ouvre l'archive, ou ajoute des éléments à la création.
   useEffect(() => {
     let off: (() => void) | undefined;

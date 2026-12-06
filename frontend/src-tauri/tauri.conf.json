@@ -10,8 +10,40 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "RLE Archive", "width": 1100, "height": 720 }],
-    "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'" }
+    "windows": [
+      {
+        "title": "RLE Archive",
+        "width": 1100,
+        "height": 720
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'"
+    }
   },
-  "bundle": { "active": true, "targets": "all", "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"] }
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../../backend/target/release/rle.exe": "rle.exe"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "windows/hooks.nsh",
+        "displayLanguageSelector": false,
+        "languages": [
+          "French",
+          "English"
+        ]
+      }
+    }
+  }
 }

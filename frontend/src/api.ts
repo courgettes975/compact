@@ -33,6 +33,7 @@ export const api = {
   extractSelected: (path: string, names: string[], dest: string, password?: string) =>
     invoke<SelectedResult>("extract_selected", { path, names, dest, password }),
   listDir: (path: string) => invoke<DirListing>("list_dir", { path }),
+  startupPath: () => invoke<string | null>("startup_path"),
   profiles: () => invoke<Profile[]>("list_profiles"),
   createProfile: (out: string, inputs: string[], profile: string, password?: string) =>
     invoke<{ files: number; out: string }>("create_profile_archive", { out, inputs, profile, password }),

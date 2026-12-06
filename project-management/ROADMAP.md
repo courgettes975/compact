@@ -9,7 +9,7 @@
 | 05 | Gestion et réparation avancées | | EN VALIDATION (réparation 7z, volumes .001, ajout/suppression) |
 | 06 | Chiffrement et sécurité | 0.5 | EN VALIDATION (AES-256 zip/7z, mot de passe sans fuite) |
 | 07 | Fonctions avancées | | EN VALIDATION (profils, smart, benchmark, favoris, aperçu, double panneau ; file/annulation de tâches NON faites) |
-| 08 | Intégration Windows | | NON COMMENCÉE |
+| 08 | Intégration Windows | | EN VALIDATION (NSIS utilisateur, portable, menu contextuel classique ; non signé) |
 | 09 | Compatibilité macOS | | NON COMMENCÉE |
 | 10 | Compatibilité Debian | 0.9 | NON COMMENCÉE |
 | 11 | Audit et validation finale | | NON COMMENCÉE |

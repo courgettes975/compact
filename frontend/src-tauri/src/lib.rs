@@ -76,6 +76,13 @@ async fn list_dir(path: String) -> Result<Value, String> {
     blocking(move || ops::list_dir(&PathBuf::from(path))).await
 }
 
+/// Fichier passé en argument au lancement (menu contextuel de l'Explorateur / Ouvrir avec).
+/// Seulement un fichier existant ; l'ouverture reste en lecture seule jusqu'à action de l'utilisateur.
+#[tauri::command]
+fn startup_path() -> Option<String> {
+    std::env::args_os().nth(1).map(PathBuf::from).filter(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned())
+}
+
 #[tauri::command]
 fn list_profiles() -> Value {
     serde_json::to_value(rle_core::profile::builtin()).unwrap_or(Value::Null)
@@ -131,6 +138,7 @@ pub fn run() {
             extract_archive,
             create_archive,
             list_profiles,
+            startup_path,
             preview_entry,
             extract_selected,
             list_dir,

@@ -7,7 +7,7 @@ let dropCb: ((p: string[]) => void) | undefined;
 vi.mock("./api", () => ({
   api: {
     detect: vi.fn(), list: vi.fn(), test: vi.fn(), diagnose: vi.fn(), extract: vi.fn(),
-    create: vi.fn(), repair: vi.fn(), preview: vi.fn(), extractSelected: vi.fn(), listDir: vi.fn(), profiles: vi.fn(), createProfile: vi.fn(), bench: vi.fn(), pickArchive: vi.fn(), pickFolder: vi.fn(),
+    create: vi.fn(), repair: vi.fn(), startupPath: vi.fn(), preview: vi.fn(), extractSelected: vi.fn(), listDir: vi.fn(), profiles: vi.fn(), createProfile: vi.fn(), bench: vi.fn(), pickArchive: vi.fn(), pickFolder: vi.fn(),
     pickInputs: vi.fn(), pickSave: vi.fn(), modify: vi.fn(), split: vi.fn(),
     onDrop: vi.fn(async (cb: (p: string[]) => void) => { dropCb = cb; return () => {}; }),
   },
@@ -36,6 +36,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   dropCb = undefined;
   vi.spyOn(navigator, "language", "get").mockReturnValue("fr-FR");
+  m.startupPath.mockResolvedValue(null);
   m.profiles.mockResolvedValue([
     { name: "universal", label: "Partage universel", format: "zip", level: 6, smart: true, encrypt: false },
     { name: "secure", label: "Archive sécurisée", format: "7z", level: 6, smart: false, encrypt: true },
@@ -372,5 +373,14 @@ describe("App", () => {
     await u.click(screen.getByRole("checkbox", { name: "Sélectionner n.txt (Double panneau)" }));
     await u.click(screen.getByRole("button", { name: "← Ajouter la sélection à l'archive" }));
     await waitFor(() => expect(m.modify).toHaveBeenCalledWith("C:\\data\\projet.zip", "C:\\data\\projet-modified.zip", ["C:\\out\\n.txt"], [], undefined));
+  });
+
+  it("lancement par l'Explorateur : l'archive passée en argument s'ouvre", async () => {
+    m.startupPath.mockResolvedValue("C:\\data\\projet.zip");
+    m.detect.mockResolvedValue("Zip");
+    m.list.mockResolvedValue(ENTRIES);
+    render(<App />);
+    expect(await screen.findByText("projet.zip")).toBeInTheDocument();
+    expect(m.list).toHaveBeenCalledWith("C:\\data\\projet.zip", undefined);
   });
 });

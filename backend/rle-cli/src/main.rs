@@ -32,6 +32,9 @@ struct Cli {
     /// Mot de passe lu sur l'entrée standard (première ligne).
     #[arg(long, global = true)]
     password_stdin: bool,
+    /// Attend Entrée avant de quitter (lancement depuis l'Explorateur).
+    #[arg(long, global = true)]
+    pause: bool,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -77,7 +80,8 @@ enum Cmd {
     /// Extrait de façon sûre (aucun écrasement, chemins validés, limites).
     Extract {
         file: PathBuf,
-        dest: PathBuf,
+        /// Dossier de destination (défaut : à côté de l'archive, nom sans extension).
+        dest: Option<PathBuf>,
         /// N'extraire que ces entrées (répétable) ; copie sans écraser.
         #[arg(long = "only")]
         only: Vec<String>,
@@ -152,6 +156,23 @@ fn all_profiles(file: Option<&std::path::Path>) -> Result<Vec<rle_core::profile:
         }
     }
     Ok(all)
+}
+
+/// projet.zip devient projet ; a.tar.gz devient a. Ne vise jamais l'archive elle-même.
+fn default_dest(file: &std::path::Path) -> PathBuf {
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut stem = name.clone();
+    for _ in 0..2 {
+        if let Some((s, e)) = stem.rsplit_once('.') {
+            if !s.is_empty() && ["zip", "7z", "tar", "gz", "xz", "tgz", "001"].contains(&e.to_ascii_lowercase().as_str()) {
+                stem = s.to_string();
+            }
+        }
+    }
+    if stem == name || stem.is_empty() {
+        stem = format!("{name}.extrait");
+    }
+    file.with_file_name(stem)
 }
 
 fn first_line(t: &str) -> String {
@@ -258,6 +279,7 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
             0
         }
         Cmd::Extract { file, dest, only } if !only.is_empty() => {
+            let dest = dest.unwrap_or_else(|| default_dest(&file));
             let r = ops::extract_selected(&file, &only, &dest, &lim, pw)?;
             let skipped = pairs(&r["skipped"]);
             emit(j, &r, || {
@@ -269,6 +291,7 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
             if skipped.is_empty() { 0 } else { 3 }
         }
         Cmd::Extract { file, dest, .. } => {
+            let dest = dest.unwrap_or_else(|| default_dest(&file));
             let r = ops::extract(&file, &dest, &lim, pw)?;
             let rejected = pairs(&r["rejected"]);
             emit(j, &r, || {
@@ -342,12 +365,19 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
 }
 
 fn main() -> ExitCode {
-    match run(Cli::parse()) {
+    let cli = Cli::parse();
+    let pause = cli.pause;
+    let code = match run(cli) {
         Ok(c) => ExitCode::from(c),
         Err(e) => {
             eprintln!("erreur : {e}");
             let pwd = matches!(e.downcast_ref::<Error>(), Some(Error::PasswordRequired | Error::WrongPassword));
             ExitCode::from(if pwd { 4 } else { 2 })
         }
+    };
+    if pause {
+        eprintln!("Appuyez sur Entrée pour fermer…");
+        let _ = std::io::stdin().read_line(&mut String::new());
     }
+    code
 }
