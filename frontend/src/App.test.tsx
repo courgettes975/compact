@@ -1,0 +1,191 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Le backend est entièrement simulé : ces tests valident l'interface, pas le moteur.
+let dropCb: ((p: string[]) => void) | undefined;
+vi.mock("./api", () => ({
+  api: {
+    detect: vi.fn(), list: vi.fn(), test: vi.fn(), diagnose: vi.fn(), extract: vi.fn(),
+    create: vi.fn(), repair: vi.fn(), pickArchive: vi.fn(), pickFolder: vi.fn(),
+    pickInputs: vi.fn(), pickSave: vi.fn(),
+    onDrop: vi.fn(async (cb: (p: string[]) => void) => { dropCb = cb; return () => {}; }),
+  },
+}));
+import { api } from "./api";
+import App from "./App";
+
+const m = vi.mocked(api, true);
+const ENTRIES = [
+  { name: "a.txt", size: 2048, is_dir: false },
+  { name: "dossier/", size: 0, is_dir: true },
+  { name: "dossier/b.bin", size: 5 * 1024 * 1024, is_dir: false },
+];
+
+function openedApp() {
+  m.pickArchive.mockResolvedValue("C:\\data\\projet.zip");
+  m.detect.mockResolvedValue("Zip");
+  m.list.mockResolvedValue(ENTRIES);
+}
+async function openArchive(u: ReturnType<typeof userEvent.setup>) {
+  await u.click(screen.getByRole("button", { name: "Ouvrir" }));
+  await screen.findByText("projet.zip");
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  dropCb = undefined;
+  vi.spyOn(navigator, "language", "get").mockReturnValue("fr-FR");
+  m.onDrop.mockImplementation(async (cb) => { dropCb = cb; return () => {}; });
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }),
+  });
+});
+
+describe("App", () => {
+  it("accueil en français puis bascule en anglais", async () => {
+    const u = userEvent.setup();
+    render(<App />);
+    expect(screen.getByText("Glissez une archive ici pour commencer.")).toBeInTheDocument();
+    await u.selectOptions(screen.getByLabelText("Langue"), "en");
+    expect(screen.getByText("Drop an archive here to get started.")).toBeInTheDocument();
+  });
+
+  it("thème : choix appliqué sur la racine et mémorisé", async () => {
+    const u = userEvent.setup();
+    render(<App />);
+    expect(document.documentElement.dataset.theme).toBe("light");
+    await u.selectOptions(screen.getByLabelText("Thème"), "dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(localStorage.getItem("rle.theme")).toBe("dark");
+  });
+
+  it("ouvre une archive : liste, tailles lisibles, filtre", async () => {
+    openedApp();
+    const u = userEvent.setup();
+    render(<App />);
+    await openArchive(u);
+    expect(screen.getByText("Zip")).toBeInTheDocument();
+    expect(screen.getByText("5.0 Mio")).toBeInTheDocument();
+    expect(screen.getByText("2.0 Kio")).toBeInTheDocument();
+    await u.type(screen.getByPlaceholderText("Filtrer les fichiers…"), "b.bin");
+    expect(screen.queryByText("a.txt")).not.toBeInTheDocument();
+    expect(screen.getByText("dossier/b.bin")).toBeInTheDocument();
+  });
+
+  it("le glisser-déposer ouvre l'archive", async () => {
+    openedApp();
+    render(<App />);
+    await waitFor(() => expect(dropCb).toBeDefined());
+    dropCb!(["C:\\data\\projet.zip"]);
+    await screen.findByText("projet.zip");
+    expect(m.list).toHaveBeenCalledWith("C:\\data\\projet.zip");
+  });
+
+  it("erreur à l'ouverture : message visible, on reste sur l'accueil", async () => {
+    m.pickArchive.mockResolvedValue("C:\\x\\mauvais.zip");
+    m.detect.mockRejectedValue("format d'archive inconnu");
+    m.list.mockRejectedValue("format d'archive inconnu");
+    const u = userEvent.setup();
+    render(<App />);
+    await u.click(screen.getByRole("button", { name: "Ouvrir" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("format d'archive inconnu");
+    expect(screen.getByText("Glissez une archive ici pour commencer.")).toBeInTheDocument();
+  });
+
+  it("extraction : dossier choisi + nom de l'archive, refus signalés en avertissement", async () => {
+    openedApp();
+    m.pickFolder.mockResolvedValue("C:\\out");
+    m.extract.mockResolvedValue({ files: 2, bytes: 10, rejected: [["../evil.txt", "chemin refusé"]] });
+    const u = userEvent.setup();
+    render(<App />);
+    await openArchive(u);
+    await u.click(screen.getByRole("button", { name: "Extraire" }));
+    await waitFor(() => expect(m.extract).toHaveBeenCalledWith("C:\\data\\projet.zip", "C:\\out\\projet"));
+    expect(await screen.findByText(/\.\.\/evil\.txt — chemin refusé/)).toBeInTheDocument();
+    expect(screen.getByText("Entrées refusées par la sécurité")).toBeInTheDocument();
+  });
+
+  it("test d'intégrité en échec : alerte avec le détail", async () => {
+    openedApp();
+    m.test.mockResolvedValue({ ok: false, entries: 3, failed: [["a.txt", "CRC invalide"]] });
+    const u = userEvent.setup();
+    render(<App />);
+    await openArchive(u);
+    await u.click(screen.getByRole("button", { name: "Tester" }));
+    expect(await screen.findByText("Défauts détectés")).toBeInTheDocument();
+    expect(screen.getByText("a.txt — CRC invalide")).toBeInTheDocument();
+  });
+
+  it("réparation : diagnostic d'abord, nouvelle archive, état « vérifiée » affiché", async () => {
+    openedApp();
+    m.diagnose.mockResolvedValue({ format: "Zip", overall: "PartiallyRecovered", intact: false, repairable: true, issues: ["répertoire central absent"] });
+    m.pickSave.mockResolvedValue("C:\\data\\projet-repaired.zip");
+    m.repair.mockResolvedValue({ overall: "PartiallyRecovered", written: 2, output_verified: true, skipped: [["c.txt", "CRC invalide"]] });
+    const u = userEvent.setup();
+    render(<App />);
+    await openArchive(u);
+    await u.click(screen.getByRole("button", { name: "Réparer" }));
+    await waitFor(() => expect(m.repair).toHaveBeenCalledWith("C:\\data\\projet.zip", "C:\\data\\projet-repaired.zip"));
+    expect(m.pickSave).toHaveBeenCalledWith("projet-repaired.zip");
+    expect(await screen.findByText(/2 fichier\(s\) récupéré\(s\) — archive de sortie vérifiée/)).toBeInTheDocument();
+  });
+
+  it("réparation : archive intacte ou non réparable → aucune écriture", async () => {
+    openedApp();
+    m.diagnose.mockResolvedValue({ format: "SevenZ", overall: "Corrupted", intact: false, repairable: false, issues: ["CRC d'en-tête invalide"] });
+    const u = userEvent.setup();
+    render(<App />);
+    await openArchive(u);
+    await u.click(screen.getByRole("button", { name: "Réparer" }));
+    expect(await screen.findByText("Aucune réparation disponible pour ce format.")).toBeInTheDocument();
+    expect(m.pickSave).not.toHaveBeenCalled();
+    expect(m.repair).not.toHaveBeenCalled();
+  });
+
+  it("création : éléments ajoutés, format choisi, historique renseigné", async () => {
+    m.pickInputs.mockResolvedValueOnce(["C:\\docs\\a.txt"]).mockResolvedValueOnce(["C:\\docs\\dossier"]);
+    m.pickSave.mockResolvedValue("C:\\out\\a.tar.gz");
+    m.create.mockResolvedValue({ files: 2, out: "C:\\out\\a.tar.gz" });
+    const u = userEvent.setup();
+    render(<App />);
+    await u.click(screen.getByRole("button", { name: "Nouvelle archive" }));
+    expect(screen.getByRole("button", { name: "Créer l'archive" })).toBeDisabled();
+    await u.click(screen.getByRole("button", { name: "Ajouter des fichiers" }));
+    await u.click(screen.getByRole("button", { name: "Ajouter un dossier" }));
+    expect(m.pickInputs).toHaveBeenNthCalledWith(2, true);
+    await u.selectOptions(screen.getByLabelText("Format de l'archive"), "tar.gz");
+    await u.click(screen.getByRole("button", { name: "Créer l'archive" }));
+    await waitFor(() => expect(m.create).toHaveBeenCalledWith("C:\\out\\a.tar.gz", ["C:\\docs\\a.txt", "C:\\docs\\dossier"], "tar.gz"));
+    await u.click(screen.getByRole("button", { name: "Historique" }));
+    const item = (await screen.findByText("Création")).closest("li")!;
+    expect(within(item).getByText(/2 fichier\(s\) archivé\(s\)/)).toBeInTheDocument();
+  });
+
+  it("création annulée dans la boîte d'enregistrement : rien n'est créé", async () => {
+    m.pickInputs.mockResolvedValue(["C:\\docs\\a.txt"]);
+    m.pickSave.mockResolvedValue(null);
+    const u = userEvent.setup();
+    render(<App />);
+    await u.click(screen.getByRole("button", { name: "Nouvelle archive" }));
+    await u.click(screen.getByRole("button", { name: "Ajouter des fichiers" }));
+    await u.click(screen.getByRole("button", { name: "Créer l'archive" }));
+    expect(m.create).not.toHaveBeenCalled();
+  });
+
+  it("boutons d'action bloqués pendant une opération", async () => {
+    openedApp();
+    let release!: () => void;
+    m.test.mockReturnValue(new Promise((r) => { release = () => r({ ok: true, entries: 3, failed: [] }); }));
+    const u = userEvent.setup();
+    render(<App />);
+    await openArchive(u);
+    await u.click(screen.getByRole("button", { name: "Tester" }));
+    expect(screen.getByRole("button", { name: "Extraire" })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent("En cours…");
+    release();
+    expect(await screen.findByText("Archive saine (3 éléments)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Extraire" })).toBeEnabled();
+  });
+});

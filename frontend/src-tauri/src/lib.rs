@@ -1,17 +1,74 @@
+//! Commandes IPC de RLE Archive. Chaque commande appelle `rle_core::ops` (la sécurité
+//! est dans le moteur, pas ici) et s'exécute hors du fil de l'interface.
+//! Les chemins viennent de l'utilisateur (sélecteur de fichiers / glisser-déposer).
+
+use rle_core::{ops, Limits};
+use serde_json::Value;
 use std::path::PathBuf;
 
-/// Commande IPC : détecte le format d'une archive (lecture seule).
+/// Exécute une opération bloquante sans geler la fenêtre.
+async fn blocking<F>(f: F) -> Result<Value, String>
+where
+    F: FnOnce() -> rle_core::Result<Value> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn detect_format(path: String) -> Result<String, String> {
-    rle_core::detect(&PathBuf::from(path))
-        .map(|f| format!("{f:?}"))
-        .map_err(|e| e.to_string())
+    rle_core::detect(&PathBuf::from(path)).map(|f| format!("{f:?}")).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn list_archive(path: String) -> Result<Value, String> {
+    blocking(move || ops::list(&PathBuf::from(path))).await
+}
+
+#[tauri::command]
+async fn test_archive(path: String) -> Result<Value, String> {
+    blocking(move || ops::test(&PathBuf::from(path), &Limits::default())).await
+}
+
+#[tauri::command]
+async fn diagnose_archive(path: String) -> Result<Value, String> {
+    blocking(move || ops::diagnose(&PathBuf::from(path), &Limits::default())).await
+}
+
+#[tauri::command]
+async fn extract_archive(path: String, dest: String) -> Result<Value, String> {
+    blocking(move || ops::extract(&PathBuf::from(path), &PathBuf::from(dest), &Limits::default())).await
+}
+
+#[tauri::command]
+async fn create_archive(out: String, inputs: Vec<String>, format: String) -> Result<Value, String> {
+    blocking(move || {
+        let inputs: Vec<PathBuf> = inputs.into_iter().map(PathBuf::from).collect();
+        ops::create(&PathBuf::from(out), &inputs, &format)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn repair_archive(path: String, out: String) -> Result<Value, String> {
+    blocking(move || ops::repair(&PathBuf::from(path), &PathBuf::from(out), &Limits::default())).await
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![detect_format])
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            detect_format,
+            list_archive,
+            test_archive,
+            diagnose_archive,
+            extract_archive,
+            create_archive,
+            repair_archive
+        ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de RLE Archive");
 }

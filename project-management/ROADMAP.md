@@ -5,7 +5,7 @@
 | 01 | Audit et recherche GitHub | | EN COURS (audit env. fait ; GitHub/licences à faire) |
 | 02 | Architecture et fondations | | EN VALIDATION |
 | 03 | Moteur compression/réparation initial | | EN VALIDATION (ZIP, 7z, TAR, GZIP, XZ faits) |
-| 04 | Interface graphique MVP | 0.1 | NON COMMENCÉE |
+| 04 | Interface graphique MVP | 0.1 | EN VALIDATION (GUI MVP ; dialogues natifs non testés) |
 | 05 | Gestion et réparation avancées | | NON COMMENCÉE |
 | 06 | Chiffrement et sécurité | 0.5 | NON COMMENCÉE |
 | 07 | Fonctions avancées | | NON COMMENCÉE |
@@ -16,3 +16,4 @@
 | 12 | Packaging et déploiement | 1.0 | NON COMMENCÉE |
 
 Aucune phase n'est validée sans preuve de test.
+

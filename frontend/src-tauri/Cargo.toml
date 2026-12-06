@@ -16,3 +16,5 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 rle-core = { path = "../../backend/rle-core" }
+tauri-plugin-dialog = "2"
+serde_json = "1.0.154"

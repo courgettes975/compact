@@ -1,0 +1,52 @@
+// Couche unique d'accès au backend Tauri. Les tests mockent ce module.
+import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { open, save } from "@tauri-apps/plugin-dialog";
+
+export interface Entry { name: string; size: number; is_dir?: boolean }
+export interface TestResult { ok: boolean; entries: number; failed: [string, string][] }
+export interface Diagnosis {
+  format: string; overall: string; intact: boolean; repairable: boolean; issues: string[];
+}
+export interface ExtractResult { files: number; bytes: number; rejected: [string, string][] }
+export interface RepairResult { overall: string; written: number; output_verified: boolean; skipped: [string, string][] }
+export type CreateFormat = "zip" | "7z" | "tar" | "tar.gz" | "tar.xz";
+
+export const api = {
+  detect: (path: string) => invoke<string>("detect_format", { path }),
+  list: (path: string) => invoke<Entry[]>("list_archive", { path }),
+  test: (path: string) => invoke<TestResult>("test_archive", { path }),
+  diagnose: (path: string) => invoke<Diagnosis>("diagnose_archive", { path }),
+  extract: (path: string, dest: string) => invoke<ExtractResult>("extract_archive", { path, dest }),
+  create: (out: string, inputs: string[], format: CreateFormat) =>
+    invoke<{ files: number; out: string }>("create_archive", { out, inputs, format }),
+  repair: (path: string, out: string) => invoke<RepairResult>("repair_archive", { path, out }),
+
+  pickArchive: async (): Promise<string | null> => {
+    const r = await open({ multiple: false, directory: false });
+    return typeof r === "string" ? r : null;
+  },
+  pickFolder: async (): Promise<string | null> => {
+    const r = await open({ multiple: false, directory: true });
+    return typeof r === "string" ? r : null;
+  },
+  pickInputs: async (directory: boolean): Promise<string[]> => {
+    const r = await open({ multiple: true, directory });
+    return Array.isArray(r) ? r : typeof r === "string" ? [r] : [];
+  },
+  pickSave: async (defaultPath: string): Promise<string | null> => save({ defaultPath }),
+
+  /** Abonne le glisser-déposer natif ; renvoie la fonction de désabonnement. */
+  onDrop: async (cb: (paths: string[]) => void, onHover?: (over: boolean) => void): Promise<() => void> => {
+    try {
+      return await getCurrentWebview().onDragDropEvent((e) => {
+        const p = e.payload;
+        if (p.type === "drop") { onHover?.(false); cb(p.paths); }
+        else if (p.type === "over" || p.type === "enter") onHover?.(true);
+        else onHover?.(false);
+      });
+    } catch {
+      return () => {}; // hors Tauri (navigateur / tests)
+    }
+  },
+};

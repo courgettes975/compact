@@ -1,24 +1,312 @@
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, type CreateFormat, type Entry } from "./api";
+import { baseName, formatSize, joinPath, stem } from "./format";
 import { detectLang, t, type Key, type Lang } from "./i18n";
+import { applyTheme, loadTheme, saveTheme, type ThemePref } from "./theme";
 import "./styles.css";
 
-const nav: Key[] = ["home", "recent", "tasks", "history"];
-const tools: Key[] = ["create", "open", "extract", "repair"];
+type View = "home" | "archive" | "create" | "tasks" | "history";
+type Tone = "ok" | "warn" | "err";
+interface Notice { tone: Tone; text: string; lines?: string[] }
+interface Job { id: number; op: Key; target: string; ok: boolean; detail: string; at: string }
+interface Opened { path: string; format: string; entries: Entry[] }
+
+const FORMATS: CreateFormat[] = ["zip", "7z", "tar", "tar.gz", "tar.xz"];
+const RECENT_KEY = "rle.recent";
+const NAV: { view: View; label: Key }[] = [
+  { view: "home", label: "home" },
+  { view: "tasks", label: "tasks" },
+  { view: "history", label: "history" },
+];
+
+function loadRecent(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+}
 
 export default function App() {
   const [lang, setLang] = useState<Lang>(detectLang(navigator.language));
+  const [themePref, setThemePref] = useState<ThemePref>(loadTheme());
+  const [view, setView] = useState<View>("home");
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const [filter, setFilter] = useState("");
+  const [inputs, setInputs] = useState<string[]>([]);
+  const [format, setFormat] = useState<CreateFormat>("zip");
+  const [busy, setBusy] = useState<{ op: Key; target: string } | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [recent, setRecent] = useState<string[]>(loadRecent());
+  const [hover, setHover] = useState(false);
+  const L = (k: Key, v?: Record<string, string | number>) => t(lang, k, v);
+
+  // Thème : applique et suit le système quand « auto ».
+  useEffect(() => {
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    const apply = () => applyTheme(themePref, mq?.matches ?? false);
+    apply();
+    mq?.addEventListener?.("change", apply);
+    return () => mq?.removeEventListener?.("change", apply);
+  }, [themePref]);
+
+  const record = (op: Key, target: string, ok: boolean, detail: string) =>
+    setJobs((j) => [{ id: Date.now() + j.length, op, target, ok, detail, at: new Date().toLocaleTimeString() }, ...j].slice(0, 100));
+
+  /** Exécute une opération du backend : état « en cours », historique, erreurs lisibles. */
+  async function run<T>(op: Key, target: string, fn: () => Promise<T>, done: (r: T) => Notice): Promise<T | undefined> {
+    setBusy({ op, target });
+    setNotice(null);
+    try {
+      const r = await fn();
+      const n = done(r);
+      setNotice(n);
+      record(op, target, n.tone !== "err", n.text);
+      return r;
+    } catch (e) {
+      const text = String(e);
+      setNotice({ tone: "err", text: `${L("error")} : ${text}` });
+      record(op, target, false, text);
+      return undefined;
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const openArchive = useCallback(async (path: string) => {
+    setBusy({ op: "opOpen", target: path });
+    setNotice(null);
+    try {
+      const [format, entries] = await Promise.all([api.detect(path), api.list(path)]);
+      setOpened({ path, format, entries });
+      setFilter("");
+      setView("archive");
+      setRecent((r) => {
+        const next = [path, ...r.filter((p) => p !== path)].slice(0, 8);
+        localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+        return next;
+      });
+    } catch (e) {
+      setNotice({ tone: "err", text: `${t(lang, "error")} : ${String(e)}` });
+      setJobs((j) => [{ id: Date.now() + j.length, op: "opOpen" as Key, target: path, ok: false, detail: String(e), at: new Date().toLocaleTimeString() }, ...j]);
+    } finally {
+      setBusy(null);
+    }
+  }, [lang]);
+
+  // Glisser-déposer natif : ouvre l'archive, ou ajoute des éléments à la création.
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    let dead = false;
+    api.onDrop((paths) => {
+      if (!paths.length) return;
+      if (view === "create") setInputs((i) => [...new Set([...i, ...paths])]);
+      else void openArchive(paths[0]);
+    }, setHover).then((f) => (dead ? f() : (off = f)));
+    return () => { dead = true; off?.(); };
+  }, [view, openArchive]);
+
+  const pickAndOpen = async () => {
+    const p = await api.pickArchive();
+    if (p) await openArchive(p);
+  };
+
+  const doExtract = async () => {
+    if (!opened) return;
+    const folder = await api.pickFolder();
+    if (!folder) return;
+    const dest = joinPath(folder, stem(opened.path));
+    await run("opExtract", opened.path, () => api.extract(opened.path, dest), (r) => ({
+      tone: r.rejected.length ? "warn" : "ok",
+      text: L("okExtract", { files: r.files }) + ` → ${dest}`,
+      lines: r.rejected.length ? [L("rejected"), ...r.rejected.map(([n, why]) => `${n} — ${why}`)] : undefined,
+    }));
+  };
+
+  const doTest = () => opened && run("opTest", opened.path, () => api.test(opened.path), (r) => ({
+    tone: r.ok ? "ok" : "err",
+    text: r.ok ? L("okTest", { entries: r.entries }) : L("failTest"),
+    lines: r.failed.map(([n, e]) => `${n} — ${e}`),
+  }));
+
+  const doDiagnose = () => opened && run("opDiagnose", opened.path, () => api.diagnose(opened.path), (d) => ({
+    tone: d.intact ? "ok" : "warn",
+    text: `${d.format} : ${d.intact ? L("diagIntact") : L("diagDamaged")} (${d.overall})`,
+    lines: [...d.issues, ...(!d.intact && !d.repairable ? [L("diagUnrepairable")] : [])],
+  }));
+
+  const doRepair = async () => {
+    if (!opened) return;
+    const d = await run("opDiagnose", opened.path, () => api.diagnose(opened.path), (x) => ({
+      tone: x.intact ? "ok" : "warn",
+      text: `${x.format} : ${x.intact ? L("diagIntact") : L("diagDamaged")} (${x.overall})`,
+      lines: [...x.issues, ...(!x.intact && !x.repairable ? [L("diagUnrepairable")] : [])],
+    }));
+    if (!d || d.intact || !d.repairable) return;
+    const out = await api.pickSave(`${stem(opened.path)}-repaired.zip`);
+    if (!out) return;
+    await run("opRepair", opened.path, () => api.repair(opened.path, out), (r) => ({
+      tone: r.written > 0 && r.output_verified ? "ok" : "warn",
+      text: `${L("repaired", { written: r.written })} — ${r.output_verified ? L("repairedVerified") : L("repairedUnverified")} → ${out}`,
+      lines: r.skipped.map(([n, why]) => `${n} — ${why}`),
+    }));
+  };
+
+  const addInputs = async (dir: boolean) => {
+    const p = await api.pickInputs(dir);
+    if (p.length) setInputs((i) => [...new Set([...i, ...p])]);
+  };
+
+  const doCreate = async () => {
+    if (!inputs.length) return;
+    const first = stem(inputs[0]) || "archive";
+    const out = await api.pickSave(`${first}.${format}`);
+    if (!out) return;
+    const r = await run("opCreate", out, () => api.create(out, inputs, format), (x) => ({
+      tone: "ok", text: `${L("okCreate", { files: x.files })} → ${out}`,
+    }));
+    if (r) { setInputs([]); }
+  };
+
+  const shown = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    return (opened?.entries ?? []).filter((e) => !q || e.name.toLowerCase().includes(q)).slice(0, 2000);
+  }, [opened, filter]);
+
+  const disabled = busy !== null;
+
   return (
-    <div className="app">
+    <div className={`app${hover ? " hover" : ""}`}>
       <aside className="sidebar">
-        <h1>{t(lang, "appName")}</h1>
-        {nav.map((k) => (<button key={k} className="nav">{t(lang, k)}</button>))}
-        <button className="nav lang" onClick={() => setLang(lang === "fr" ? "en" : "fr")}>{lang.toUpperCase()}</button>
+        <h1>{L("appName")}</h1>
+        {NAV.map(({ view: v, label }) => (
+          <button key={v} className="nav" aria-current={view === v ? "page" : undefined} onClick={() => setView(v)}>
+            {L(label)}
+          </button>
+        ))}
+        <div className="spacer" />
+        <label className="pref">{L("theme")}
+          <select value={themePref} onChange={(e) => { const v = e.target.value as ThemePref; setThemePref(v); saveTheme(v); }}>
+            <option value="auto">{L("themeAuto")}</option>
+            <option value="light">{L("themeLight")}</option>
+            <option value="dark">{L("themeDark")}</option>
+          </select>
+        </label>
+        <label className="pref">{L("language")}
+          <select value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
+            <option value="fr">Français</option>
+            <option value="en">English</option>
+          </select>
+        </label>
       </aside>
+
       <main>
         <div className="toolbar">
-          {tools.map((k) => (<button key={k} className="tool">{t(lang, k)}</button>))}
+          <button className="tool blue" disabled={disabled} onClick={pickAndOpen}>{L("open")}</button>
+          <button className="tool green" disabled={disabled} onClick={() => setView("create")}>{L("create")}</button>
+          <button className="tool orange" disabled={disabled || !opened} onClick={doExtract}>{L("extract")}</button>
+          <button className="tool purple" disabled={disabled || !opened} onClick={doRepair}>{L("repair")}</button>
+          {busy && <span className="busy" role="status">{L("running")} {L(busy.op)} {baseName(busy.target)}</span>}
         </div>
-        <p className="drop">{t(lang, "welcome")}</p>
+
+        {notice && (
+          <div className={`notice ${notice.tone}`} role={notice.tone === "err" ? "alert" : "status"}>
+            <strong>{notice.text}</strong>
+            {notice.lines && notice.lines.length > 0 && (
+              <ul>{notice.lines.slice(0, 50).map((l, i) => <li key={i}>{l}</li>)}</ul>
+            )}
+            <button className="close" onClick={() => setNotice(null)} aria-label={L("close")}>×</button>
+          </div>
+        )}
+
+        {view === "home" && (
+          <section>
+            <p className="drop">{hover ? L("dropHere") : L("welcome")}</p>
+            <h2>{L("recent")}</h2>
+            {recent.length === 0 ? <p className="muted">{L("noRecent")}</p> : (
+              <ul className="list">
+                {recent.map((p) => (
+                  <li key={p}><button className="link" disabled={disabled} onClick={() => openArchive(p)} title={p}>{baseName(p)}</button></li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {view === "archive" && opened && (
+          <section>
+            <div className="head">
+              <button className="link" onClick={() => setView("home")}>← {L("back")}</button>
+              <h2 title={opened.path}>{baseName(opened.path)}</h2>
+              <span className="badge">{opened.format}</span>
+              <span className="muted">{opened.entries.length} {L("entries")}</span>
+            </div>
+            <div className="actions">
+              <button className="tool" disabled={disabled} onClick={doTest}>{L("test")}</button>
+              <button className="tool" disabled={disabled} onClick={doDiagnose}>{L("diagnose")}</button>
+              <input type="search" placeholder={L("search")} value={filter} onChange={(e) => setFilter(e.target.value)} />
+            </div>
+            <p className="muted small">{L("repairHint")}</p>
+            <table>
+              <thead><tr><th>{L("name")}</th><th className="num">{L("size")}</th></tr></thead>
+              <tbody>
+                {shown.map((e) => (
+                  <tr key={e.name}><td>{e.name}</td><td className="num">{e.is_dir ? "—" : formatSize(e.size, lang)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        {view === "create" && (
+          <section>
+            <h2>{L("create")}</h2>
+            <div className="actions">
+              <button className="tool" disabled={disabled} onClick={() => addInputs(false)}>{L("addFiles")}</button>
+              <button className="tool" disabled={disabled} onClick={() => addInputs(true)}>{L("addFolder")}</button>
+              <label className="pref inline">{L("chooseFormat")}
+                <select value={format} onChange={(e) => setFormat(e.target.value as CreateFormat)}>
+                  {FORMATS.map((f) => <option key={f} value={f}>{f}</option>)}
+                </select>
+              </label>
+            </div>
+            {inputs.length === 0 ? <p className="drop">{hover ? L("dropHere") : L("noInputs")}</p> : (
+              <ul className="list">
+                {inputs.map((p) => (
+                  <li key={p}>
+                    <span title={p}>{baseName(p)}</span>
+                    <button className="link" onClick={() => setInputs((i) => i.filter((x) => x !== p))}>{L("remove")}</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <button className="tool green big" disabled={disabled || inputs.length === 0} onClick={doCreate}>{L("createArchive")}</button>
+          </section>
+        )}
+
+        {view === "tasks" && (
+          <section>
+            <h2>{L("tasks")}</h2>
+            {busy ? <p role="status">{L("running")} {L(busy.op)} — {baseName(busy.target)}</p> : <p className="muted">{L("noTask")}</p>}
+          </section>
+        )}
+
+        {view === "history" && (
+          <section>
+            <h2>{L("history")}</h2>
+            {jobs.length === 0 ? <p className="muted">{L("noHistory")}</p> : (
+              <ul className="list">
+                {jobs.map((j) => (
+                  <li key={j.id} className={j.ok ? "ok" : "err"}>
+                    <span className="muted">{j.at}</span> <strong>{L(j.op)}</strong> {baseName(j.target)} — {j.detail}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
       </main>
     </div>
   );
