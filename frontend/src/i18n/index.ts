@@ -26,6 +26,9 @@ const dict = {
     password: "Mot de passe", pwRequired: "Cette archive est chiffrée : mot de passe requis.",
     pwWrong: "Mot de passe incorrect (ou données chiffrées corrompues).", unlock: "Déverrouiller",
     pwCreateHint: "Chiffrement AES-256 (zip, 7z). Non disponible pour les formats tar.",
+    profile: "Profil", profileNone: "Aucun (format manuel)", profileSecureHint: "Ce profil exige un mot de passe.",
+    compare: "Comparer les algorithmes", opBench: "Comparaison", benchTitle: "Comparaison sur {bytes} octets (durées propres à cette machine)",
+    favorite: "Favori", unfavorite: "Retirer des favoris", favorites: "Favoris", noFavorites: "Aucun favori.",
     pwMemory: "Le mot de passe reste en mémoire le temps de la session et n'est jamais enregistré.",
   },
   en: {
@@ -53,6 +56,9 @@ const dict = {
     password: "Password", pwRequired: "This archive is encrypted: password required.",
     pwWrong: "Wrong password (or corrupted encrypted data).", unlock: "Unlock",
     pwCreateHint: "AES-256 encryption (zip, 7z). Not available for tar formats.",
+    profile: "Profile", profileNone: "None (manual format)", profileSecureHint: "This profile requires a password.",
+    compare: "Compare algorithms", opBench: "Comparison", benchTitle: "Comparison on {bytes} bytes (timings specific to this machine)",
+    favorite: "Favorite", unfavorite: "Remove from favorites", favorites: "Favorites", noFavorites: "No favorites.",
     pwMemory: "The password stays in memory for this session only and is never saved.",
   },
 } as const;

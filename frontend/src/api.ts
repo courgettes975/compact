@@ -10,6 +10,9 @@ export interface Diagnosis {
 }
 export interface ExtractResult { files: number; bytes: number; rejected: [string, string][] }
 export interface RepairResult { overall: string; written: number; output_verified: boolean; skipped: [string, string][] }
+export interface Profile { name: string; label: string; format: string; level: number | null; smart: boolean; encrypt: boolean }
+export interface BenchRow { format: string; level: number; bytes: number; ratio: number; median_ms: number | null; min_ms: number | null; max_ms: number | null; verified: boolean; runs: number; error: string | null }
+export interface BenchResult { input_bytes: number; runs: number; os: string; cpus: number; note: string; results: BenchRow[] }
 export type CreateFormat = "zip" | "7z" | "tar" | "tar.gz" | "tar.xz";
 
 export const api = {
@@ -23,6 +26,10 @@ export const api = {
     invoke<ExtractResult>("extract_archive", { path, dest, password }),
   create: (out: string, inputs: string[], format: CreateFormat, password?: string) =>
     invoke<{ files: number; out: string }>("create_archive", { out, inputs, format, password }),
+  profiles: () => invoke<Profile[]>("list_profiles"),
+  createProfile: (out: string, inputs: string[], profile: string, password?: string) =>
+    invoke<{ files: number; out: string }>("create_profile_archive", { out, inputs, profile, password }),
+  bench: (inputs: string[], runs: number) => invoke<BenchResult>("bench_inputs", { inputs, runs }),
   repair: (path: string, out: string, password?: string) =>
     invoke<RepairResult>("repair_archive", { path, out, password }),
 

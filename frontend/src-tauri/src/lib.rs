@@ -62,6 +62,30 @@ async fn create_archive(out: String, inputs: Vec<String>, format: String, passwo
 }
 
 #[tauri::command]
+fn list_profiles() -> Value {
+    serde_json::to_value(rle_core::profile::builtin()).unwrap_or(Value::Null)
+}
+
+#[tauri::command]
+async fn create_profile_archive(out: String, inputs: Vec<String>, profile: String, password: Option<String>) -> Result<Value, String> {
+    blocking(move || {
+        let inputs: Vec<PathBuf> = inputs.into_iter().map(PathBuf::from).collect();
+        let p = rle_core::profile::by_name(&profile)?;
+        ops::create_profile(&PathBuf::from(out), &inputs, &p, secret(password).as_ref())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn bench_inputs(inputs: Vec<String>, runs: u32) -> Result<Value, String> {
+    blocking(move || {
+        let inputs: Vec<PathBuf> = inputs.into_iter().map(PathBuf::from).collect();
+        ops::bench(&inputs, runs)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn repair_archive(path: String, out: String, password: Option<String>) -> Result<Value, String> {
     blocking(move || ops::repair(&PathBuf::from(path), &PathBuf::from(out), &Limits::default(), secret(password).as_ref())).await
 }
@@ -91,6 +115,9 @@ pub fn run() {
             diagnose_archive,
             extract_archive,
             create_archive,
+            list_profiles,
+            create_profile_archive,
+            bench_inputs,
             repair_archive,
             modify_archive,
             split_archive

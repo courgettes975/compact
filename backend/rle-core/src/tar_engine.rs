@@ -264,16 +264,22 @@ fn build<W: Write>(w: W, inputs: &[PathBuf]) -> Result<(W, u64)> {
 
 /// Crée un TAR (éventuellement .gz / .xz). `out` ne doit pas exister.
 pub fn create(out: &Path, inputs: &[PathBuf], codec: Codec) -> Result<u64> {
+    create_opts(out, inputs, codec, None)
+}
+
+/// Comme `create`, avec niveau 0-9 (défaut 6).
+pub fn create_opts(out: &Path, inputs: &[PathBuf], codec: Codec, level: Option<u8>) -> Result<u64> {
+    let lvl = u32::from(level.unwrap_or(6).min(9));
     let f = OpenOptions::new().write(true).create_new(true).open(out)?;
     Ok(match codec {
         Codec::Plain => build(f, inputs)?.1,
         Codec::Gzip => {
-            let (e, n) = build(GzEncoder::new(f, Compression::default()), inputs)?;
+            let (e, n) = build(GzEncoder::new(f, Compression::new(lvl)), inputs)?;
             e.finish()?;
             n
         }
         Codec::Xz => {
-            let (e, n) = build(XzEncoder::new(f, 6), inputs)?;
+            let (e, n) = build(XzEncoder::new(f, lvl), inputs)?;
             e.finish()?;
             n
         }

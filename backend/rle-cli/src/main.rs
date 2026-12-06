@@ -49,6 +49,30 @@ enum Cmd {
         inputs: Vec<PathBuf>,
         #[arg(long, default_value = "zip", value_parser = ["zip", "7z", "tar", "tar.gz", "tar.xz"])]
         format: String,
+        /// Profil intégré (max, fast, longterm, universal, secure, quickbackup) ou personnalisé.
+        #[arg(long)]
+        profile: Option<String>,
+        /// Fichier JSON de profils personnalisés.
+        #[arg(long, value_name = "FICHIER")]
+        profile_file: Option<PathBuf>,
+        /// Niveau de compression 0-9.
+        #[arg(long)]
+        level: Option<u8>,
+        /// Ne pas recompresser les fichiers déjà compressés (ZIP).
+        #[arg(long)]
+        smart: bool,
+    },
+    /// Liste les profils de compression (intégrés + --profile-file).
+    Profiles {
+        #[arg(long, value_name = "FICHIER")]
+        profile_file: Option<PathBuf>,
+    },
+    /// Compare les algorithmes sur les éléments donnés (écrit seulement dans un dossier temporaire).
+    Bench {
+        #[arg(required = true)]
+        inputs: Vec<PathBuf>,
+        #[arg(long, default_value_t = 3)]
+        runs: u32,
     },
     /// Extrait de façon sûre (aucun écrasement, chemins validés, limites).
     Extract { file: PathBuf, dest: PathBuf },
@@ -105,6 +129,18 @@ fn pairs(v: &Value) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
+fn all_profiles(file: Option<&std::path::Path>) -> Result<Vec<rle_core::profile::Profile>, Box<dyn std::error::Error>> {
+    let mut all = rle_core::profile::builtin();
+    if let Some(f) = file {
+        let t = std::fs::read_to_string(f).map_err(|e| format!("lecture du fichier de profils : {e}"))?;
+        for p in rle_core::profile::load_custom(&t)? {
+            all.retain(|q| q.name != p.name); // un profil personnalisé remplace l'intégré du même nom
+            all.push(p);
+        }
+    }
+    Ok(all)
+}
+
 fn first_line(t: &str) -> String {
     t.lines().next().unwrap_or("").to_string()
 }
@@ -158,9 +194,38 @@ fn run(cli: Cli) -> Result<u8, Box<dyn std::error::Error>> {
             });
             0
         }
-        Cmd::Create { out, inputs, format } => {
-            let r = ops::create(&out, &inputs, &format, pw)?;
+        Cmd::Create { out, inputs, format, profile, profile_file, level, smart } => {
+            let r = if let Some(name) = profile {
+                let all = all_profiles(profile_file.as_deref())?;
+                let p = all.into_iter().find(|p| p.name == name).ok_or_else(|| format!("profil inconnu : {name}"))?;
+                ops::create_profile(&out, &inputs, &p, pw)?
+            } else {
+                ops::create_with(&out, &inputs, &format, &ops::CreateOpts { level, smart }, pw)?
+            };
             emit(j, &r, || println!("{} fichier(s) archivé(s) → {}", r["files"], out.display()));
+            0
+        }
+        Cmd::Profiles { profile_file } => {
+            let all = all_profiles(profile_file.as_deref())?;
+            emit(j, &serde_json::to_value(&all)?, || {
+                for p in &all {
+                    println!("{:<12} {:<7} niv.{} {}{}  {}", p.name, p.format, p.level.map_or("-".into(), |l| l.to_string()),
+                        if p.smart { "smart " } else { "" }, if p.encrypt { "mot de passe" } else { "" }, p.label);
+                }
+            });
+            0
+        }
+        Cmd::Bench { inputs, runs } => {
+            let r = ops::bench(&inputs, runs)?;
+            emit(j, &r, || {
+                println!("{} octets, {} passe(s), {} CPU ({})", r["input_bytes"], r["runs"], r["cpus"], r["os"]);
+                for row in r["results"].as_array().into_iter().flatten() {
+                    println!("{:<7} niv.{} {:>12} o  ratio {:.3}  médiane {:>8.1} ms  [{:.1}–{:.1}]  vérifié:{}",
+                        row["format"].as_str().unwrap_or("?"), row["level"], row["bytes"],
+                        row["ratio"].as_f64().unwrap_or(0.0), row["median_ms"].as_f64().unwrap_or(0.0),
+                        row["min_ms"].as_f64().unwrap_or(0.0), row["max_ms"].as_f64().unwrap_or(0.0), row["verified"]);
+                }
+            });
             0
         }
         Cmd::Extract { file, dest } => {

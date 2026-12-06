@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, type CreateFormat, type Entry } from "./api";
+import { api, type CreateFormat, type Entry, type Profile } from "./api";
 import { baseName, formatSize, joinPath, stem } from "./format";
 import { detectLang, t, type Key, type Lang } from "./i18n";
 import { applyTheme, loadTheme, saveTheme, type ThemePref } from "./theme";
@@ -13,15 +13,16 @@ interface Opened { path: string; format: string; entries: Entry[] }
 
 const FORMATS: CreateFormat[] = ["zip", "7z", "tar", "tar.gz", "tar.xz"];
 const RECENT_KEY = "rle.recent";
+const FAV_KEY = "rle.favorites";
 const NAV: { view: View; label: Key }[] = [
   { view: "home", label: "home" },
   { view: "tasks", label: "tasks" },
   { view: "history", label: "history" },
 ];
 
-function loadRecent(): string[] {
+function loadRecent(key = RECENT_KEY): string[] {
   try {
-    const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    const v = JSON.parse(localStorage.getItem(key) ?? "[]");
     return Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 8) : [];
   } catch {
     return [];
@@ -47,7 +48,17 @@ export default function App() {
   const [createPw, setCreatePw] = useState("");
   const [prompt, setPrompt] = useState<{ path: string; wrong: boolean } | null>(null);
   const [promptPw, setPromptPw] = useState("");
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [profile, setProfile] = useState("");
+  const [favs, setFavs] = useState<string[]>(loadRecent(FAV_KEY));
   const pw = password || undefined;
+  const toggleFav = (p: string) => setFavs((f) => {
+    const next = f.includes(p) ? f.filter((x) => x !== p) : [p, ...f].slice(0, 50);
+    localStorage.setItem(FAV_KEY, JSON.stringify(next));
+    return next;
+  });
+  useEffect(() => { api.profiles().then(setProfiles).catch(() => setProfiles([])); }, []);
+  const selProfile = profiles.find((p) => p.name === profile);
   const L = (k: Key, v?: Record<string, string | number>) => t(lang, k, v);
 
   // Thème : applique et suit le système quand « auto ».
@@ -210,11 +221,23 @@ export default function App() {
     const first = stem(inputs[0]) || "archive";
     const out = await api.pickSave(`${first}.${format}`);
     if (!out) return;
-    const cpw = !format.startsWith("tar") && createPw ? createPw : undefined;
-    const r = await run("opCreate", out, () => api.create(out, inputs, format, cpw), (x) => ({
+    const eff = selProfile?.format ?? format;
+    const cpw = !eff.startsWith("tar") && createPw ? createPw : undefined;
+    const job = () => (selProfile ? api.createProfile(out, inputs, selProfile.name, cpw) : api.create(out, inputs, format, cpw));
+    const r = await run("opCreate", out, job, (x) => ({
       tone: "ok", text: `${L("okCreate", { files: x.files })} → ${out}`,
     }));
     if (r) { setInputs([]); setCreatePw(""); }
+  };
+
+  const doBench = async () => {
+    if (!inputs.length) return;
+    await run("opBench", inputs[0], () => api.bench(inputs, 3), (r) => ({
+      tone: "ok",
+      text: L("benchTitle", { bytes: r.input_bytes }),
+      lines: r.results.map((x) =>
+        `${x.format} ${x.level} — ${formatSize(x.bytes, lang)} (${(x.ratio * 100).toFixed(1)} %) — ${x.median_ms?.toFixed(0) ?? "?"} ms [${x.min_ms?.toFixed(0)}–${x.max_ms?.toFixed(0)}]${x.verified ? "" : " ✗"}${x.error ? " " + x.error : ""}`),
+    }));
   };
 
   const shown = useMemo(() => {
@@ -286,6 +309,18 @@ export default function App() {
             {recent.length === 0 ? <p className="muted">{L("noRecent")}</p> : (
               <ul className="list">
                 {recent.map((p) => (
+                  <li key={p}>
+                    <button className="link" disabled={disabled} onClick={() => openArchive(p)} title={p}>{baseName(p)}</button>{" "}
+                    <button className="link" aria-label={`${favs.includes(p) ? L("unfavorite") : L("favorite")} ${baseName(p)}`}
+                      onClick={() => toggleFav(p)}>{favs.includes(p) ? "★" : "☆"}</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <h2>{L("favorites")}</h2>
+            {favs.length === 0 ? <p className="muted">{L("noFavorites")}</p> : (
+              <ul className="list" aria-label={L("favorites")}>
+                {favs.map((p) => (
                   <li key={p}><button className="link" disabled={disabled} onClick={() => openArchive(p)} title={p}>{baseName(p)}</button></li>
                 ))}
               </ul>
@@ -338,17 +373,23 @@ export default function App() {
             <div className="actions">
               <button className="tool" disabled={disabled} onClick={() => addInputs(false)}>{L("addFiles")}</button>
               <button className="tool" disabled={disabled} onClick={() => addInputs(true)}>{L("addFolder")}</button>
+              <label className="pref inline">{L("profile")}
+                <select value={profile} onChange={(e) => setProfile(e.target.value)}>
+                  <option value="">{L("profileNone")}</option>
+                  {profiles.map((p) => <option key={p.name} value={p.name}>{p.label}</option>)}
+                </select>
+              </label>
               <label className="pref inline">{L("chooseFormat")}
-                <select value={format} onChange={(e) => setFormat(e.target.value as CreateFormat)}>
+                <select value={selProfile?.format ?? format} disabled={!!selProfile} onChange={(e) => setFormat(e.target.value as CreateFormat)}>
                   {FORMATS.map((f) => <option key={f} value={f}>{f}</option>)}
                 </select>
               </label>
               <label className="pref inline">{L("password")}
-                <input type="password" autoComplete="off" value={createPw} disabled={format.startsWith("tar")}
+                <input type="password" autoComplete="off" value={createPw} disabled={(selProfile?.format ?? format).startsWith("tar")}
                   onChange={(e) => setCreatePw(e.target.value)} />
               </label>
             </div>
-            <p className="muted small">{L("pwCreateHint")} {L("pwMemory")}</p>
+            <p className="muted small">{L("pwCreateHint")} {selProfile?.encrypt ? L("profileSecureHint") : ""} {L("pwMemory")}</p>
             {inputs.length === 0 ? <p className="drop">{hover ? L("dropHere") : L("noInputs")}</p> : (
               <ul className="list">
                 {inputs.map((p) => (
@@ -359,7 +400,8 @@ export default function App() {
                 ))}
               </ul>
             )}
-            <button className="tool green big" disabled={disabled || inputs.length === 0} onClick={doCreate}>{L("createArchive")}</button>
+            <button className="tool green big" disabled={disabled || inputs.length === 0 || (!!selProfile?.encrypt && !createPw)} onClick={doCreate}>{L("createArchive")}</button>{" "}
+            <button className="tool" disabled={disabled || inputs.length === 0} onClick={doBench}>{L("compare")}</button>
           </section>
         )}
 

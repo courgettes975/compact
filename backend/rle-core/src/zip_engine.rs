@@ -73,11 +73,21 @@ pub fn list(path: &Path) -> Result<Vec<EntryInfo>> {
     Ok(out)
 }
 
+/// Extensions déjà compressées : les recompresser fait perdre du temps pour ~0 gain.
+pub fn is_already_compressed(name: &str) -> bool {
+    const EXT: &[&str] = &[
+        "zip", "7z", "gz", "xz", "bz2", "zst", "rar", "jpg", "jpeg", "png", "gif", "webp", "heic", "mp3", "aac",
+        "ogg", "flac", "mp4", "mkv", "avi", "mov", "webm", "pdf", "docx", "xlsx", "pptx", "jar", "apk",
+    ];
+    name.rsplit_once('.').is_some_and(|(_, e)| EXT.contains(&e.to_ascii_lowercase().as_str()))
+}
+
 fn add_path<W: Write + io::Seek>(
     zw: &mut ZipWriter<W>,
     full: &Path,
     name: &str,
     opts: FileOptions<'_, '_, ()>,
+    smart: bool,
     count: &mut u64,
 ) -> Result<()> {
     let meta = fs::symlink_metadata(full)?;
@@ -90,10 +100,12 @@ fn add_path<W: Write + io::Seek>(
         kids.sort_by_key(|e| e.file_name());
         for k in kids {
             let child = format!("{name}/{}", k.file_name().to_string_lossy());
-            add_path(zw, &k.path(), &child, opts, count)?;
+            add_path(zw, &k.path(), &child, opts, smart, count)?;
         }
     } else {
-        zw.start_file(name, opts).map_err(zerr)?;
+        // compression « intelligente » : fichier déjà compressé → stocké tel quel
+        let o = if smart && is_already_compressed(name) { opts.compression_method(CompressionMethod::Stored).compression_level(None) } else { opts };
+        zw.start_file(name, o).map_err(zerr)?;
         io::copy(&mut File::open(full)?, zw)?;
         *count += 1;
     }
@@ -102,9 +114,16 @@ fn add_path<W: Write + io::Seek>(
 
 /// Crée un ZIP (Deflate). `out` ne doit pas exister. Renvoie le nombre de fichiers.
 pub fn create(out: &Path, inputs: &[PathBuf], pw: Option<&Secret>) -> Result<u64> {
+    create_opts(out, inputs, pw, None, false)
+}
+
+/// Comme `create`, avec niveau Deflate (0-9) et compression intelligente optionnels.
+pub fn create_opts(out: &Path, inputs: &[PathBuf], pw: Option<&Secret>, level: Option<u8>, smart: bool) -> Result<u64> {
     let f = OpenOptions::new().write(true).create_new(true).open(out)?;
     let mut zw = ZipWriter::new(f);
-    let mut opts: FileOptions<'_, '_, ()> = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let mut opts: FileOptions<'_, '_, ()> = SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Deflated)
+        .compression_level(level.map(|l| i64::from(l.min(9))));
     if let Some(p) = non_empty(pw) {
         opts = opts.with_aes_encryption(AesMode::Aes256, p.expose());
     }
@@ -115,7 +134,7 @@ pub fn create(out: &Path, inputs: &[PathBuf], pw: Option<&Secret>) -> Result<u64
             .ok_or(Error::Archive("entrée sans nom".into()))?
             .to_string_lossy()
             .into_owned();
-        add_path(&mut zw, p, &name, opts, &mut count)?;
+        add_path(&mut zw, p, &name, opts, smart, &mut count)?;
     }
     zw.finish().map_err(zerr)?;
     Ok(count)

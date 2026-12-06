@@ -9,6 +9,7 @@ pub mod format;
 pub mod limits;
 pub mod modify;
 pub mod path;
+pub mod profile;
 pub mod secret;
 pub mod ops;
 pub mod sevenz;

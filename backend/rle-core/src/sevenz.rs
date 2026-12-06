@@ -62,14 +62,22 @@ fn add<W: Write + io::Seek>(w: &mut ArchiveWriter<W>, full: &Path, name: &str, n
 
 /// Crée un 7z (LZMA2). `out` ne doit pas exister. Renvoie le nombre de fichiers.
 pub fn create(out: &Path, inputs: &[PathBuf], pw: Option<&Secret>) -> Result<u64> {
+    create_opts(out, inputs, pw, None)
+}
+
+/// Comme `create`, avec niveau LZMA2 (0-9, défaut 6).
+pub fn create_opts(out: &Path, inputs: &[PathBuf], pw: Option<&Secret>, level: Option<u8>) -> Result<u64> {
+    let lvl = u32::from(level.unwrap_or(6).min(9));
     let f = OpenOptions::new().write(true).read(true).create_new(true).open(out)?;
     let mut w = ArchiveWriter::new(f).map_err(e7)?;
     if let Some(p) = non_empty(pw) {
         // AES-256 + LZMA2 ; l'en-tête est chiffré (noms de fichiers masqués).
         w.set_content_methods(vec![
             AesEncoderOptions::new(Password::new(p.expose())).into(),
-            Lzma2Options::from_level(6).into(),
+            Lzma2Options::from_level(lvl).into(),
         ]);
+    } else if level.is_some() {
+        w.set_content_methods(vec![Lzma2Options::from_level(lvl).into()]);
     }
     let mut n = 0;
     for p in inputs {

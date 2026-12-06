@@ -6,6 +6,7 @@
 use crate::secret::non_empty;
 use crate::tar_engine::{self, Codec};
 use crate::zip_repair::Status;
+use crate::profile::Profile;
 use crate::{detect, sevenz, volumes, zip_engine, zip_repair, Error, Format, Limits, Result, Secret};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -126,18 +127,102 @@ fn extract_inner(path: &Path, dest: &Path, l: &Limits, pw: Option<&Secret>) -> R
 /// Création : `fmt` ∈ zip | 7z | tar | tar.gz | tar.xz. `out` ne doit pas exister.
 /// Mot de passe : AES-256 pour zip et 7z uniquement (refusé pour les formats tar : jamais ignoré en silence).
 pub fn create(out: &Path, inputs: &[PathBuf], fmt: &str, pw: Option<&Secret>) -> Result<Value> {
+    create_with(out, inputs, fmt, &CreateOpts::default(), pw)
+}
+
+/// Options de création : niveau (0-9) et compression intelligente (ZIP).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CreateOpts {
+    pub level: Option<u8>,
+    pub smart: bool,
+}
+
+pub fn create_with(out: &Path, inputs: &[PathBuf], fmt: &str, o: &CreateOpts, pw: Option<&Secret>) -> Result<Value> {
     if non_empty(pw).is_some() && !matches!(fmt, "zip" | "7z") {
         return Err(Error::Archive(format!("le format {fmt} ne gère pas le chiffrement : utilisez zip ou 7z")));
     }
+    if o.level.is_some_and(|l| l > 9) {
+        return Err(Error::Archive("niveau hors 0-9".into()));
+    }
     let n = match fmt {
-        "zip" => zip_engine::create(out, inputs, pw)?,
-        "7z" => sevenz::create(out, inputs, pw)?,
+        "zip" => zip_engine::create_opts(out, inputs, pw, o.level, o.smart)?,
+        "7z" => sevenz::create_opts(out, inputs, pw, o.level)?,
         "tar" => tar_engine::create(out, inputs, Codec::Plain)?,
-        "tar.gz" => tar_engine::create(out, inputs, Codec::Gzip)?,
-        "tar.xz" => tar_engine::create(out, inputs, Codec::Xz)?,
+        "tar.gz" => tar_engine::create_opts(out, inputs, Codec::Gzip, o.level)?,
+        "tar.xz" => tar_engine::create_opts(out, inputs, Codec::Xz, o.level)?,
         other => return Err(Error::Archive(format!("format de création inconnu : {other}"))),
     };
-    Ok(json!({"files": n, "out": out, "encrypted": non_empty(pw).is_some()}))
+    Ok(json!({"files": n, "out": out, "encrypted": non_empty(pw).is_some(), "format": fmt, "level": o.level}))
+}
+
+/// Création selon un profil. Un profil « chiffré » exige un mot de passe (jamais lu du profil).
+pub fn create_profile(out: &Path, inputs: &[PathBuf], p: &Profile, pw: Option<&Secret>) -> Result<Value> {
+    p.validate()?;
+    if p.encrypt && non_empty(pw).is_none() {
+        return Err(Error::PasswordRequired);
+    }
+    let mut r = create_with(out, inputs, &p.format, &CreateOpts { level: p.level, smart: p.smart }, if p.encrypt { pw } else { None })?;
+    r["profile"] = json!(p.name);
+    Ok(r)
+}
+
+fn dir_bytes(p: &Path) -> u64 {
+    let Ok(m) = std::fs::symlink_metadata(p) else { return 0 };
+    if m.file_type().is_symlink() {
+        0
+    } else if m.is_dir() {
+        std::fs::read_dir(p).map(|d| d.flatten().map(|e| dir_bytes(&e.path())).sum()).unwrap_or(0)
+    } else {
+        m.len()
+    }
+}
+
+/// Compare les algorithmes sur les entrées données. Écrit seulement dans un dossier temporaire
+/// (supprimé ensuite). Chaque candidat : `runs` créations chronométrées, médiane/min/max, taille,
+/// puis relecture complète de la dernière archive (`test`). Les durées dépendent de la machine.
+pub fn bench(inputs: &[PathBuf], runs: u32) -> Result<Value> {
+    use std::time::Instant;
+    let runs = runs.clamp(1, 20);
+    let tmp = tempfile::tempdir()?;
+    let total: u64 = inputs.iter().map(|p| dir_bytes(p)).sum();
+    let cands: [(&str, u8); 7] =
+        [("zip", 1), ("zip", 6), ("zip", 9), ("7z", 1), ("7z", 6), ("tar.gz", 6), ("tar.xz", 6)];
+    let mut rows = Vec::new();
+    for (fmt, lvl) in cands {
+        let mut times = Vec::new();
+        let mut size = 0u64;
+        let mut verified = false;
+        let mut err: Option<String> = None;
+        for i in 0..runs {
+            let out = tmp.path().join(format!("b-{fmt}-{lvl}-{i}"));
+            let t = Instant::now();
+            match create_with(&out, inputs, fmt, &CreateOpts { level: Some(lvl), smart: false }, None) {
+                Ok(_) => times.push(t.elapsed().as_secs_f64() * 1000.0),
+                Err(e) => {
+                    err = Some(e.to_string());
+                    break;
+                }
+            }
+            size = std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0);
+            if i + 1 == runs {
+                verified = test(&out, &Limits::default(), None).map(|v| v["ok"] == true).unwrap_or(false);
+            }
+            let _ = std::fs::remove_file(&out);
+        }
+        times.sort_by(|a, b| a.total_cmp(b));
+        let med = times.get(times.len() / 2).copied();
+        rows.push(json!({
+            "format": fmt, "level": lvl, "runs": times.len(), "error": err, "verified": verified,
+            "bytes": size, "ratio": if total > 0 { size as f64 / total as f64 } else { 0.0 },
+            "median_ms": med, "min_ms": times.first(), "max_ms": times.last(),
+        }));
+    }
+    Ok(json!({
+        "input_bytes": total, "runs": runs, "os": std::env::consts::OS,
+        "cpus": std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
+        "note": "durées propres à cette machine ; relancer pour mesurer la variance (min/max)",
+        "results": rows,
+    }))
 }
 
 /// Réparation vers un NOUVEAU fichier. 7z : fichiers vérifiés récupérés (re-chiffrés avec le même mot de passe).
@@ -330,5 +415,79 @@ mod tests {
             extract(&out, &x, &l, Some(&pw)).unwrap();
             assert_eq!(fs::read(x.join("b.txt")).unwrap(), b"BBB");
         }
+    }
+
+    fn sample(d: &Path) -> PathBuf {
+        let s = d.join("src");
+        fs::create_dir_all(&s).unwrap();
+        // texte très compressible + faux « jpg » incompressible-ish
+        fs::write(s.join("t.txt"), "bonjour le monde ".repeat(20000)).unwrap();
+        let noise: Vec<u8> = (0..60000u32).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
+        fs::write(s.join("photo.jpg"), noise).unwrap();
+        s
+    }
+
+    #[test]
+    fn higher_level_is_not_bigger_and_roundtrips() {
+        let d = tempfile::tempdir().unwrap();
+        let s = sample(d.path());
+        for fmt in ["zip", "7z", "tar.gz", "tar.xz"] {
+            let lo = d.path().join(format!("lo.{fmt}"));
+            let hi = d.path().join(format!("hi.{fmt}"));
+            create_with(&lo, std::slice::from_ref(&s), fmt, &CreateOpts { level: Some(1), smart: false }, None).unwrap();
+            create_with(&hi, std::slice::from_ref(&s), fmt, &CreateOpts { level: Some(9), smart: false }, None).unwrap();
+            assert!(fs::metadata(&hi).unwrap().len() <= fs::metadata(&lo).unwrap().len(), "{fmt}");
+            assert_eq!(test(&hi, &Limits::default(), None).unwrap()["ok"], true, "{fmt}");
+        }
+        assert!(create_with(&d.path().join("bad.zip"), &[s], "zip", &CreateOpts { level: Some(10), smart: false }, None).is_err());
+    }
+
+    #[test]
+    fn smart_mode_stores_already_compressed_files() {
+        let d = tempfile::tempdir().unwrap();
+        let s = sample(d.path());
+        let out = d.path().join("smart.zip");
+        create_with(&out, &[s], "zip", &CreateOpts { level: Some(6), smart: true }, None).unwrap();
+        let mut ar = zip::ZipArchive::new(fs::File::open(&out).unwrap()).unwrap();
+        let jpg = ar.by_name("src/photo.jpg").unwrap();
+        assert_eq!(jpg.compression(), zip::CompressionMethod::Stored);
+        drop(jpg);
+        assert_eq!(ar.by_name("src/t.txt").unwrap().compression(), zip::CompressionMethod::Deflated);
+        assert_eq!(test(&out, &Limits::default(), None).unwrap()["ok"], true);
+    }
+
+    #[test]
+    fn every_builtin_profile_works_and_secure_needs_password() {
+        let d = tempfile::tempdir().unwrap();
+        let s = sample(d.path());
+        let pw = Secret::new("Prof#1".to_string());
+        for p in crate::profile::builtin() {
+            let out = d.path().join(format!("p-{}.{}", p.name, p.format));
+            let r = create_profile(&out, std::slice::from_ref(&s), &p, Some(&pw)).unwrap();
+            assert_eq!(r["profile"], p.name.as_str());
+            let key = if p.encrypt { Some(&pw) } else { None };
+            assert_eq!(test(&out, &Limits::default(), key).unwrap()["ok"], true, "{}", p.name);
+        }
+        let secure = crate::profile::by_name("secure").unwrap();
+        let e = create_profile(&d.path().join("nopw.7z"), &[s], &secure, None).unwrap_err();
+        assert!(matches!(e, Error::PasswordRequired));
+        assert!(!d.path().join("nopw.7z").exists());
+    }
+
+    #[test]
+    fn bench_reports_verified_rows_and_leaves_no_files() {
+        let d = tempfile::tempdir().unwrap();
+        let s = sample(d.path());
+        let before: Vec<_> = fs::read_dir(d.path()).unwrap().flatten().map(|e| e.file_name()).collect();
+        let r = bench(&[s], 2).unwrap();
+        let rows = r["results"].as_array().unwrap();
+        assert_eq!(rows.len(), 7);
+        for row in rows {
+            assert_eq!(row["verified"], true, "{row}");
+            assert_eq!(row["runs"], 2);
+            assert!(row["min_ms"].as_f64().unwrap() <= row["max_ms"].as_f64().unwrap());
+        }
+        let after: Vec<_> = fs::read_dir(d.path()).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert_eq!(before, after);
     }
 }

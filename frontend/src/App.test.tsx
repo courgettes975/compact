@@ -7,7 +7,7 @@ let dropCb: ((p: string[]) => void) | undefined;
 vi.mock("./api", () => ({
   api: {
     detect: vi.fn(), list: vi.fn(), test: vi.fn(), diagnose: vi.fn(), extract: vi.fn(),
-    create: vi.fn(), repair: vi.fn(), pickArchive: vi.fn(), pickFolder: vi.fn(),
+    create: vi.fn(), repair: vi.fn(), profiles: vi.fn(), createProfile: vi.fn(), bench: vi.fn(), pickArchive: vi.fn(), pickFolder: vi.fn(),
     pickInputs: vi.fn(), pickSave: vi.fn(), modify: vi.fn(), split: vi.fn(),
     onDrop: vi.fn(async (cb: (p: string[]) => void) => { dropCb = cb; return () => {}; }),
   },
@@ -36,6 +36,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   dropCb = undefined;
   vi.spyOn(navigator, "language", "get").mockReturnValue("fr-FR");
+  m.profiles.mockResolvedValue([
+    { name: "universal", label: "Partage universel", format: "zip", level: 6, smart: true, encrypt: false },
+    { name: "secure", label: "Archive sécurisée", format: "7z", level: 6, smart: false, encrypt: true },
+  ]);
   m.onDrop.mockImplementation(async (cb) => { dropCb = cb; return () => {}; });
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
@@ -283,5 +287,51 @@ describe("App", () => {
     await waitFor(() => expect(m.create).toHaveBeenCalledWith("C:\\out\\a.7z", ["C:\\docs\\a.txt"], "7z", "Secret#123"));
     await u.selectOptions(screen.getByLabelText("Format de l'archive"), "tar.gz");
     expect(screen.getByLabelText("Mot de passe")).toBeDisabled();
+  });
+
+  it("profil : format imposé par le profil ; profil sécurisé exige un mot de passe", async () => {
+    m.pickInputs.mockResolvedValue(["C:\docs\a.txt"]);
+    m.pickSave.mockResolvedValue("C:\out\a.7z");
+    m.createProfile.mockResolvedValue({ files: 1, out: "C:\out\a.7z" });
+    const u = userEvent.setup();
+    render(<App />);
+    await u.click(screen.getByRole("button", { name: "Nouvelle archive" }));
+    await u.click(screen.getByRole("button", { name: "Ajouter des fichiers" }));
+    await u.selectOptions(await screen.findByLabelText("Profil"), "secure");
+    expect(screen.getByLabelText("Format de l'archive")).toBeDisabled();
+    expect(screen.getByLabelText("Format de l'archive")).toHaveValue("7z");
+    expect(screen.getByRole("button", { name: "Créer l'archive" })).toBeDisabled();
+    await u.type(screen.getByLabelText("Mot de passe"), "Secret#123");
+    await u.click(screen.getByRole("button", { name: "Créer l'archive" }));
+    await waitFor(() => expect(m.createProfile).toHaveBeenCalledWith("C:\out\a.7z", ["C:\docs\a.txt"], "secure", "Secret#123"));
+    expect(m.create).not.toHaveBeenCalled();
+  });
+
+  it("comparaison des algorithmes : résultats affichés, vérifiés", async () => {
+    m.pickInputs.mockResolvedValue(["C:\docs\a.txt"]);
+    m.bench.mockResolvedValue({ input_bytes: 1000, runs: 3, os: "windows", cpus: 8, note: "", results: [
+      { format: "zip", level: 6, bytes: 400, ratio: 0.4, median_ms: 12, min_ms: 11, max_ms: 14, verified: true, runs: 3, error: null },
+      { format: "7z", level: 6, bytes: 300, ratio: 0.3, median_ms: 40, min_ms: 39, max_ms: 45, verified: true, runs: 3, error: null },
+    ] });
+    const u = userEvent.setup();
+    render(<App />);
+    await u.click(screen.getByRole("button", { name: "Nouvelle archive" }));
+    expect(screen.getByRole("button", { name: "Comparer les algorithmes" })).toBeDisabled();
+    await u.click(screen.getByRole("button", { name: "Ajouter des fichiers" }));
+    await u.click(screen.getByRole("button", { name: "Comparer les algorithmes" }));
+    expect(await screen.findByText(/Comparaison sur 1000 octets/)).toBeInTheDocument();
+    expect(screen.getByText(/7z 6 — .*30\.0 %.*40 ms/)).toBeInTheDocument();
+    expect(m.bench).toHaveBeenCalledWith(["C:\docs\a.txt"], 3);
+  });
+
+  it("favoris : ajout depuis les récents, mémorisé, retrait possible", async () => {
+    localStorage.setItem("rle.recent", JSON.stringify(["C:\\data\\projet.zip"]));
+    const u = userEvent.setup();
+    render(<App />);
+    await u.click(screen.getByRole("button", { name: "Favori projet.zip" }));
+    expect(JSON.parse(localStorage.getItem("rle.favorites")!)).toEqual(["C:\\data\\projet.zip"]);
+    expect(within(screen.getByLabelText("Favoris")).getByText("projet.zip")).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Retirer des favoris projet.zip" }));
+    expect(JSON.parse(localStorage.getItem("rle.favorites")!)).toEqual([]);
   });
 });
