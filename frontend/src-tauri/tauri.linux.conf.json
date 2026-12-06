@@ -3,8 +3,31 @@
     "targets": [
       "deb"
     ],
-    "resources": {
-      "../../backend/target/release/rle": "rle"
-    }
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/bin/rle": "../../backend/target/release/rle"
+        },
+        "section": "utils"
+      }
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "zip",
+          "7z",
+          "tar",
+          "gz",
+          "xz",
+          "tgz"
+        ],
+        "name": "Archive RLE",
+        "description": "Archive (zip, 7z, tar...)",
+        "role": "Viewer"
+      }
+    ],
+    "category": "Utility",
+    "shortDescription": "Archiveur : compresser, extraire, diagnostiquer, reparer",
+    "longDescription": "RLE Archive : GUI + CLI (rle) pour zip, 7z, tar, tar.gz, tar.xz. Refuse les chemins dangereux, n'ecrase jamais, ne modifie jamais l'original."
   }
 }
