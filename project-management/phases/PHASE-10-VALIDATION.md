@@ -18,4 +18,4 @@ Statut : **EN VALIDATION** — Debian 12 et 13 amd64 testés *dans des conteneur
 - Pas d'AppImage, Flatpak, Snap, RPM.
 - Tauri a téléchargé un plugin GStreamer (hash vérifié par Tauri) pendant le bundling ; les images Docker `debian:12-slim` / `debian:trixie` étaient déjà présentes ; apt/rustup/node ont téléchargé leurs paquets dans les conteneurs (rien d'installé sur l'hôte hors cibles `rustup` macOS de la Phase 09).
 - Comportement Unix non traité : droits/propriétaires non restaurés, liens symboliques refusés, **un nom de fichier Linux contenant `\` est réécrit avec `/`** à l'extraction (choix de sécurité du nettoyeur de chemins : `\` = séparateur).
-- Jalon 0.9 : aucune publication ; D6 (licence) toujours en attente.
+- Jalon 0.9 : aucune publication de release ; D6 (licence) tranchée par l'utilisateur : MIT (fichier LICENSE, `license = "MIT"` dans les Cargo.toml). Dépôt public sans release.

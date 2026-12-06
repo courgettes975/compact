@@ -5,7 +5,7 @@ members = ["rle-core", "rle-cli"]
 [workspace.package]
 version = "0.0.1"
 edition = "2021"
-license = "MIT OR Apache-2.0"
+license = "MIT"
 
 [workspace.dependencies]
 thiserror = "2"
