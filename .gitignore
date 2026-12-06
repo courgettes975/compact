@@ -5,3 +5,4 @@ Reports/work/
 __pycache__/
 .pytest_cache/
 *.log
+graphify-out/

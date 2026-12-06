@@ -127,7 +127,7 @@ def _(w):
     f = data_files(2)
     p = make_zip(w, "a.zip", f)
     truncate(p, zip_info(p)[1])
-    return case(p, "detect")
+    return case(p, "detect", f)
 
 
 @sc("ZIP-003", "Répertoire central corrompu")
@@ -135,7 +135,7 @@ def _(w):
     f = data_files(3)
     p = make_zip(w, "a.zip", f)
     overwrite(p, zip_info(p)[1], b"\xFF" * 16)
-    return case(p, "detect")
+    return case(p, "detect", f)
 
 
 @sc("ZIP-004", "Archive tronquée")
@@ -143,7 +143,7 @@ def _(w):
     f = data_files(4)
     p = make_zip(w, "a.zip", f)
     truncate(p, int(p.stat().st_size * 0.6))
-    return case(p, "detect")
+    return case(p, "detect", f)
 
 
 @sc("ZIP-005", "CRC incorrect")
@@ -151,7 +151,7 @@ def _(w):
     f = data_files(5)
     p = make_zip(w, "a.zip", f)
     flip(p, zip_info(p)[0][1][2] + 10)
-    return case(p, "detect")
+    return case(p, "detect", f)
 
 
 @sc("ZIP-006", "Fichier corrompu parmi dix")
@@ -173,7 +173,7 @@ def _(w):
     f = data_files(8)
     p = make_zip(w, "a.zip", f, force64=True)
     flip(p, zip_info(p)[0][0][2] + 10)
-    return case(p, "detect")
+    return case(p, "detect", f)
 
 
 @sc("ZIP-009", "ZIP chiffré AES-256")
@@ -234,7 +234,7 @@ def _(w):
     f = data_files(17)
     p = make_zip(w, "a.zip", f)
     overwrite(p, zip_info(p)[0][1][1], b"\x00\x00\x00\x00")
-    return case(p, "detect")
+    return case(p, "detect", f)
 
 
 @sc("ZIP-018", "Entrées dupliquées")
@@ -254,7 +254,7 @@ def _(w):
     f = data_files(19)
     p = make_zip(w, "a.zip", f)
     truncate(p, zip_info(p)[1])
-    return case(p, "detect")
+    return case(p, "detect", f)
 
 
 @sc("ZIP-020", "Réparation impossible (données aléatoires)")
@@ -505,7 +505,9 @@ def evaluate(id_, w):
     title, fn = SCEN[id_]
     c = fn(w)
     if c is None:
-        return dict(id=id_, title=title, fixture="N/A", detail="pas de fixture archive (comportement moteur)")
+        import engine_checks
+        eng, ed = engine_checks.check(id_, None, w)
+        return dict(id=id_, title=title, fixture="N/A", detail="pas de fixture archive", engine=eng, engine_detail=ed)
     before = sha_file(c["path"]) if c["path"].exists() else None
     pw = c["pw"] or "x"
     rc, out = run7z(["t", "-y", f"-p{pw}", str(c["path"])])
@@ -533,7 +535,9 @@ def evaluate(id_, w):
     if c.get("check_unchanged"):
         ok = ok and sha_file(c["path"]) == before
         d += "; original inchangé"
-    return dict(id=id_, title=title, fixture="PASS" if ok else "FAIL", detail=d)
+    import engine_checks
+    eng, ed = engine_checks.check(id_, c, w)
+    return dict(id=id_, title=title, fixture="PASS" if ok else "FAIL", detail=d, engine=eng, engine_detail=ed)
 
 
 def run_all(ids=None):
@@ -543,7 +547,7 @@ def run_all(ids=None):
         try:
             res.append(evaluate(id_, w))
         except Exception as e:  # erreur harnais = FAIL, jamais masquée
-            res.append(dict(id=id_, title=SCEN[id_][0], fixture="FAIL", detail=f"exception: {e!r}"))
+            res.append(dict(id=id_, title=SCEN[id_][0], fixture="FAIL", detail=f"exception: {e!r}", engine="FAIL", engine_detail="exception harnais"))
         finally:
             shutil.rmtree(w, ignore_errors=True)
     return res
@@ -556,16 +560,17 @@ if __name__ == "__main__":
     (root / "Reports" / "matrix_run.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     lines = ["# Matrice des scénarios — exécution réelle",
              "",
-             "Oracle : 7-Zip (`7z.exe`). Colonne Fixture/Oracle = mesurée. Colonne Moteur RLE = BLOCKED (moteur inexistant).",
+             "Oracle : 7-Zip (`7z.exe`) pour la fixture. Moteur RLE : binaire `rle.exe` (Phase 03). NOT RUN = fonction non implémentée.",
              "RAR-001..020 : N/A (hors périmètre, décision utilisateur).", "",
-             "| ID | Scénario | Fixture/Oracle | Moteur RLE | Détail |", "|---|---|---|---|---|"]
+             "| ID | Scénario | Fixture/Oracle | Moteur RLE | Détail moteur |", "|---|---|---|---|---|"]
     for r in res:
-        lines.append(f"| {r['id']} | {r['title']} | {r['fixture']} | BLOCKED | {r['detail']} |")
+        lines.append(f"| {r['id']} | {r['title']} | {r['fixture']} | {r['engine']} | {r['engine_detail']} |")
     for i in range(1, 21):
         lines.append(f"| RAR-{i:03d} | (hors périmètre) | N/A | N/A | exclu par l'utilisateur |")
     (root / "docs" / "REPAIR_TEST_MATRIX.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     from collections import Counter
-    print(Counter(r["fixture"] for r in res))
+    print("fixture", Counter(r["fixture"] for r in res))
+    print("moteur", Counter(r["engine"] for r in res))
     for r in res:
-        if r["fixture"] == "FAIL":
-            print("FAIL", r["id"], r["detail"].encode("ascii", "replace").decode())
+        if r["fixture"] == "FAIL" or r["engine"] == "FAIL":
+            print("FAIL", r["id"], (r["detail"] + " | " + r["engine_detail"]).encode("ascii", "replace").decode())

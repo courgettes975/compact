@@ -4,7 +4,7 @@
 |---|---|---|---|
 | 01 | Audit et recherche GitHub | | EN COURS (audit env. fait ; GitHub/licences à faire) |
 | 02 | Architecture et fondations | | EN VALIDATION |
-| 03 | Moteur compression/réparation initial | | NON COMMENCÉE |
+| 03 | Moteur compression/réparation initial | | EN VALIDATION (ZIP+7z ; TAR/GZIP/XZ non faits) |
 | 04 | Interface graphique MVP | 0.1 | NON COMMENCÉE |
 | 05 | Gestion et réparation avancées | | NON COMMENCÉE |
 | 06 | Chiffrement et sécurité | 0.5 | NON COMMENCÉE |

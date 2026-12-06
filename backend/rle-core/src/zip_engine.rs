@@ -1,0 +1,308 @@
+//! Moteur ZIP : création, liste, extraction sûre, test d'intégrité.
+//! Toute archive est hostile : chemins validés, limites appliquées, liens refusés,
+//! aucun fichier existant écrasé.
+
+use crate::{sanitize_entry_path, Error, Limits, Result};
+use serde::Serialize;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
+
+fn zerr(e: zip::result::ZipError) -> Error {
+    Error::Archive(e.to_string())
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EntryInfo {
+    pub name: String,
+    pub size: u64,
+    pub compressed: u64,
+    pub is_dir: bool,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct ExtractReport {
+    pub files: u64,
+    pub bytes: u64,
+    /// Entrées refusées : (nom, raison). Jamais ignorées silencieusement.
+    pub rejected: Vec<(String, String)>,
+}
+
+pub fn list(path: &Path) -> Result<Vec<EntryInfo>> {
+    let mut ar = ZipArchive::new(File::open(path)?).map_err(zerr)?;
+    let mut out = Vec::with_capacity(ar.len());
+    for i in 0..ar.len() {
+        let f = ar.by_index_raw(i).map_err(zerr)?;
+        out.push(EntryInfo {
+            name: f.name().map_err(zerr)?.into_owned(),
+            size: f.size(),
+            compressed: f.compressed_size(),
+            is_dir: f.is_dir(),
+        });
+    }
+    Ok(out)
+}
+
+fn add_path<W: Write + io::Seek>(
+    zw: &mut ZipWriter<W>,
+    full: &Path,
+    name: &str,
+    opts: SimpleFileOptions,
+    count: &mut u64,
+) -> Result<()> {
+    let meta = fs::symlink_metadata(full)?;
+    if meta.file_type().is_symlink() {
+        return Ok(()); // les liens ne sont jamais suivis ni archivés
+    }
+    if meta.is_dir() {
+        zw.add_directory(format!("{name}/"), opts).map_err(zerr)?;
+        let mut kids: Vec<_> = fs::read_dir(full)?.collect::<io::Result<_>>()?;
+        kids.sort_by_key(|e| e.file_name());
+        for k in kids {
+            let child = format!("{name}/{}", k.file_name().to_string_lossy());
+            add_path(zw, &k.path(), &child, opts, count)?;
+        }
+    } else {
+        zw.start_file(name, opts).map_err(zerr)?;
+        io::copy(&mut File::open(full)?, zw)?;
+        *count += 1;
+    }
+    Ok(())
+}
+
+/// Crée un ZIP (Deflate). `out` ne doit pas exister. Renvoie le nombre de fichiers.
+pub fn create(out: &Path, inputs: &[PathBuf]) -> Result<u64> {
+    let f = OpenOptions::new().write(true).create_new(true).open(out)?;
+    let mut zw = ZipWriter::new(f);
+    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let mut count = 0;
+    for p in inputs {
+        let name = p
+            .file_name()
+            .ok_or(Error::Archive("entrée sans nom".into()))?
+            .to_string_lossy()
+            .into_owned();
+        add_path(&mut zw, p, &name, opts, &mut count)?;
+    }
+    zw.finish().map_err(zerr)?;
+    Ok(count)
+}
+
+/// Copie `r` vers `w` en refusant de dépasser `budget` octets (anti zip-bomb).
+fn copy_limited<R: Read, W: Write>(r: &mut R, w: &mut W, budget: u64) -> Result<u64> {
+    let mut buf = [0u8; 64 * 1024];
+    let mut total = 0u64;
+    loop {
+        let n = r.read(&mut buf)?;
+        if n == 0 {
+            return Ok(total);
+        }
+        total += n as u64;
+        if total > budget {
+            return Err(Error::LimitExceeded("taille totale (flux réel)"));
+        }
+        w.write_all(&buf[..n])?;
+    }
+}
+
+/// Extraction sûre vers `dest` (créé si besoin). N'écrase aucun fichier existant.
+pub fn extract(archive: &Path, dest: &Path, limits: &Limits) -> Result<ExtractReport> {
+    let mut ar = ZipArchive::new(File::open(archive)?).map_err(zerr)?;
+    limits.check_files(ar.len() as u64)?;
+    fs::create_dir_all(dest)?;
+    let mut rep = ExtractReport::default();
+    // Noms en double : la bibliothèque n'en expose qu'une ; on n'extrait AUCUNE des deux
+    // (ambiguïté = attaque possible) et on le signale.
+    let mut dups = std::collections::HashSet::new();
+    for (n, c) in crate::zip_repair::duplicate_names(archive) {
+        rep.rejected.push((n.clone(), format!("{c} entrées de même nom : aucune extraite (ambigu)")));
+        dups.insert(n);
+    }
+    for i in 0..ar.len() {
+        let mut f = ar.by_index(i).map_err(zerr)?;
+        let name = match f.name() {
+            Ok(n) => n.into_owned(),
+            Err(e) => {
+                rep.rejected.push((format!("#{i}"), e.to_string()));
+                continue;
+            }
+        };
+        if dups.contains(&name) {
+            continue; // déjà signalé
+        }
+        let rel = match sanitize_entry_path(&name, limits) {
+            Ok(p) => p,
+            Err(Error::UnsafePath { reason, .. }) => {
+                rep.rejected.push((name, reason.to_string()));
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        if f.is_symlink() {
+            rep.rejected.push((name, "lien symbolique refusé".into()));
+            continue;
+        }
+        limits.check_ratio(f.compressed_size(), f.size())?;
+        let target = dest.join(&rel);
+        if f.is_dir() {
+            fs::create_dir_all(&target)?;
+            continue;
+        }
+        if let Some(p) = target.parent() {
+            fs::create_dir_all(p)?;
+        }
+        let out = OpenOptions::new().write(true).create_new(true).open(&target);
+        let mut out = match out {
+            Ok(o) => o,
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                rep.rejected.push((name, "existe déjà (non écrasé)".into()));
+                continue;
+            }
+            Err(e) => return Err(e.into()),
+        };
+        let budget = limits.max_total_bytes.saturating_sub(rep.bytes);
+        let n = copy_limited(&mut f, &mut out, budget)?; // CRC vérifié par zip en fin de flux
+        rep.bytes += n;
+        rep.files += 1;
+    }
+    Ok(rep)
+}
+
+#[derive(Debug, Serialize)]
+pub struct TestReport {
+    pub entries: usize,
+    pub ok: usize,
+    pub failed: Vec<(String, String)>,
+}
+
+/// Lit chaque entrée jusqu'au bout (CRC vérifié) sans rien écrire.
+pub fn test(path: &Path, limits: &Limits) -> Result<TestReport> {
+    let mut ar = ZipArchive::new(File::open(path)?).map_err(zerr)?;
+    let mut rep = TestReport { entries: ar.len(), ok: 0, failed: vec![] };
+    for (n, c) in crate::zip_repair::duplicate_names(path) {
+        rep.failed.push((n, format!("{c} entrées de même nom : une seule est lisible")));
+    }
+    for i in 0..ar.len() {
+        let mut f = match ar.by_index(i) {
+            Ok(f) => f,
+            Err(e) => {
+                rep.failed.push((format!("#{i}"), e.to_string()));
+                continue;
+            }
+        };
+        let name = f.name().map(|n| n.into_owned()).unwrap_or_else(|_| format!("#{i}"));
+        match copy_limited(&mut f, &mut io::sink(), limits.max_total_bytes) {
+            Ok(_) => rep.ok += 1,
+            Err(e) => rep.failed.push((name, e.to_string())),
+        }
+    }
+    Ok(rep)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make(dir: &Path, name: &str, files: &[(&str, &[u8])]) -> PathBuf {
+        let p = dir.join(name);
+        let mut zw = ZipWriter::new(File::create(&p).unwrap());
+        let o = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        for (n, d) in files {
+            zw.start_file(*n, o).unwrap();
+            zw.write_all(d).unwrap();
+        }
+        zw.finish().unwrap();
+        p
+    }
+
+    #[test]
+    fn roundtrip() {
+        let d = tempfile::tempdir().unwrap();
+        let src = d.path().join("src");
+        fs::create_dir_all(src.join("sub")).unwrap();
+        fs::write(src.join("a.txt"), b"bonjour").unwrap();
+        fs::write(src.join("sub/b.bin"), vec![7u8; 5000]).unwrap();
+        let z = d.path().join("o.zip");
+        assert_eq!(create(&z, std::slice::from_ref(&src)).unwrap(), 2);
+        assert!(test(&z, &Limits::default()).unwrap().failed.is_empty());
+        let out = d.path().join("out");
+        let r = extract(&z, &out, &Limits::default()).unwrap();
+        assert_eq!(r.files, 2);
+        assert_eq!(fs::read(out.join("src/a.txt")).unwrap(), b"bonjour");
+        assert_eq!(fs::read(out.join("src/sub/b.bin")).unwrap(), vec![7u8; 5000]);
+    }
+
+    #[test]
+    fn rejects_traversal_and_keeps_going() {
+        let d = tempfile::tempdir().unwrap();
+        let z = make(d.path(), "h.zip", &[("../evil.txt", b"x"), ("/abs.txt", b"x"), ("ok.txt", b"y")]);
+        let out = d.path().join("out");
+        let r = extract(&z, &out, &Limits::default()).unwrap();
+        assert_eq!(r.files, 1);
+        assert_eq!(r.rejected.len(), 2);
+        assert!(!d.path().join("evil.txt").exists());
+        assert!(out.join("ok.txt").exists());
+    }
+
+    #[test]
+    fn bomb_is_refused() {
+        let d = tempfile::tempdir().unwrap();
+        let z = make(d.path(), "b.zip", &[("z.bin", &vec![0u8; 4 * 1024 * 1024])]);
+        let r = extract(&z, &d.path().join("o"), &Limits::default());
+        assert!(matches!(r, Err(Error::LimitExceeded(_))));
+    }
+
+    #[test]
+    fn duplicate_names_are_reported() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("d.zip");
+        let mut zw = ZipWriter::new(File::create(&p).unwrap());
+        let o = SimpleFileOptions::default();
+        // l'écrivain refuse les doublons : on écrit dup1/dup2 puis on renomme dans les octets
+        for (n, data) in [("dup1", &b"un"[..]), ("dup2", &b"deux"[..])] {
+            zw.start_file(n, o).unwrap();
+            zw.write_all(data).unwrap();
+        }
+        zw.finish().unwrap();
+        let mut b = fs::read(&p).unwrap();
+        for i in 0..b.len() - 4 {
+            if &b[i..i + 4] == b"dup2" {
+                b[i + 3] = b'1';
+            }
+        }
+        fs::write(&p, b).unwrap();
+        let r = extract(&p, &d.path().join("o"), &Limits::default()).unwrap();
+        assert_eq!(r.rejected.len(), 1, "doublon non signalé : {r:?}");
+        assert!(!d.path().join("o/dup1").exists(), "doublon extrait malgré l'ambiguïté");
+        assert!(!test(&p, &Limits::default()).unwrap().failed.is_empty());
+    }
+
+    #[test]
+    fn does_not_overwrite() {
+        let d = tempfile::tempdir().unwrap();
+        let z = make(d.path(), "a.zip", &[("a.txt", b"nouveau")]);
+        let out = d.path().join("o");
+        fs::create_dir_all(&out).unwrap();
+        fs::write(out.join("a.txt"), b"ancien").unwrap();
+        let r = extract(&z, &out, &Limits::default()).unwrap();
+        assert_eq!(r.rejected.len(), 1);
+        assert_eq!(fs::read(out.join("a.txt")).unwrap(), b"ancien");
+    }
+
+    #[test]
+    fn test_detects_crc_error() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("s.zip");
+        let mut zw = ZipWriter::new(File::create(&p).unwrap());
+        zw.start_file("a.bin", SimpleFileOptions::default().compression_method(CompressionMethod::Stored)).unwrap();
+        zw.write_all(&[1u8; 100]).unwrap();
+        zw.finish().unwrap();
+        let mut b = fs::read(&p).unwrap();
+        b[30 + 5 + 10] ^= 0xFF; // un octet de données
+        fs::write(&p, b).unwrap();
+        let r = test(&p, &Limits::default()).unwrap();
+        assert_eq!(r.failed.len(), 1);
+    }
+}

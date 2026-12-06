@@ -10,6 +10,9 @@ pub enum Error {
     UnsafePath { path: String, reason: &'static str },
     #[error("limite dépassée : {0}")]
     LimitExceeded(&'static str),
+    #[error("archive : {0}")]
+    Archive(String),
     #[error("format non reconnu")]
     UnknownFormat,
 }
+
